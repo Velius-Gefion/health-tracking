@@ -9,6 +9,7 @@ export default function ConcernCard ({ concern } : { concern : Concern }) {
             <p>{concern.concern_Time}</p>
 
             <p>{concern.concern_Text}</p>
+            <p>{concern.concern_Text}</p>
         </div>
     )
 }
