@@ -6,6 +6,7 @@ import InputForm from "@/src/component/InputForm";
 import NavBar from "@/src/component/NavBar";
 import Sidebar from "@/src/component/SideBar";
 import { db } from "@/src/config/firebase";
+import type { Concern } from "@/src/features/concern";
 import { collection, getDocs } from "firebase/firestore";
 import { useEffect, useState } from "react";
 

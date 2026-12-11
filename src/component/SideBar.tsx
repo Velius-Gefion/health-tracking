@@ -2,26 +2,11 @@ import { Logout } from "../app/login/page";
 import Image from "next/image"
 import Link from "next/link"
 import logo from "@/src/component/assets/anhs-logo.png"
+import { Clipboard, LogOut, Mail, User, UserGroup, Users } from "lucide-react";
 
 export default function Sidebar () {
 
     return (
-        // <aside className="w-64 min-h-screen border-r bg-white flex flex-col justify-between p-4">
-        //     <div className="flex h-full flex-col">
-
-            
-        //      <div>
-        //         {/* logo / title */}
-        //     </div>
-        //     <nav className="flex flex-col gap-2 mt-4">
-        //         {/* links */}
-        //     </nav>
-        //     <div className="mt-auto pt-4 border-t">
-        //         <Logout />
-        //     </div>
-        //     </div>
-
-        // </aside>
         <div className="w-64 h-screen sticky top-0 shrink-0 border-r bg-white flex flex-col p-4">
             <div>
                 {/* logo / title */}
@@ -34,15 +19,31 @@ export default function Sidebar () {
             </div>
             <nav className="flex flex-col gap-2 mt-4">
                 {/* links */}
-                <p>test</p>
-                <p>test</p>
-                <p>test</p>
-                <p>test</p>
-                <p>test</p>
-                <p>test</p>
+                <p className="text-xs font-semibold">Inbox</p>
+                <Link href={"/console"} className="flex flex-row gap-2 items-center hover:text-sky-600 color hover:bg-gray-100 p-2 rounded">
+                    <Clipboard size={18}/>
+                    <p className="text-sm">Concerns</p>
+                </Link>
+                <Link href={"/console/appeal"} className="flex flex-row gap-2 items-center hover:text-sky-600 color hover:bg-gray-100 p-2 rounded">
+                    <Mail size={18}/>
+                    <p className="text-sm">Appeal</p>
+                </Link>
+                <p className="text-xs font-semibold">Catalog</p>
+                <Link href={"/console/students"} className="flex flex-row gap-2 items-center hover:text-sky-600 color hover:bg-gray-100 p-2 rounded">
+                    <UserGroup size={18}/>
+                    <p className="text-sm">Student List</p>
+                </Link>
+                <p className="text-xs font-semibold">Settings</p>
+                <Link href={"/console/users"} className="flex flex-row gap-2 items-center hover:text-sky-600 color hover:bg-gray-100 p-2 rounded">
+                    <Users size={18}/>
+                    <p className="text-sm">Users</p>
+                </Link>
             </nav>
             <div className="mt-auto pt-4 border-t">
-                <Logout />
+                <div className="flex flex-row gap-2 items-center hover:text-sky-600 color hover:bg-gray-100 p-2 rounded">
+                    <LogOut size={18} />
+                    <Logout />
+                </div>
             </div>
         </div>
     )

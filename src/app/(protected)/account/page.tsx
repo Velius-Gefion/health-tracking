@@ -10,7 +10,7 @@ export default function Account() {
         <div>
             <NavBar />
             <p className="p-4">Signed in as {user?.email}</p>
-            
+             
         </div>
     );
 }

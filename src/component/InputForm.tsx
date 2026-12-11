@@ -70,18 +70,18 @@ export default function InputForm ({
             {fields.map((field, i) =>
                 field.kind === "textarea" ? (
                     field.label ? (
-                        <div 
+                        <label
                             key={i}
                             className="flex flex-col gap-1"
                         >
-                            <p className={
+                            <span className={
                                 field.label.className 
                                     ? field.label.className 
                                     : "text-black"
                                 }
                             >
                                 {field.label.name}
-                            </p>
+                            </span>
 
                             <textarea
                                 className="border rounded bg-white p-2 resize-y"
@@ -91,7 +91,7 @@ export default function InputForm ({
                                 value={field.value}
                                 onChange={(e) => field.onChange?.(e.target.value)}
                             />
-                        </div>
+                        </label>
                     ) : (
                         <textarea
                             key={i}
@@ -105,18 +105,18 @@ export default function InputForm ({
                     )
                 ) : (
                     field.label ? (
-                        <div 
+                        <label
                             key={i}
                             className="flex flex-col gap-1"
                         >
-                            <p className={
+                            <span className={
                                 field.label.className 
                                     ? field.label.className 
                                     : "font-medium text-black"
                                 }
                             >
                                 {field.label.name}
-                            </p>
+                            </span>
 
                             <input       
                                 className={field.className ? field.className :`flex-1 border rounded bg-white p-2`}
@@ -127,7 +127,7 @@ export default function InputForm ({
                                 value={field.value}
                                 onChange={(e) => field.onChange?.(e.target.value)}
                             />
-                        </div>
+                        </label>
                     ): (
                         <input
                             key={i}

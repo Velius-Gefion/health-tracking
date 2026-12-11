@@ -5,34 +5,21 @@ import Link from "next/link"
 import logo from "@/src/component/assets/anhs-logo.png"
 import { useAuth } from "./AuthProvider";
 import { Logout } from "../app/login/page";
-import { useEffect, useState } from "react";
-import { collection, doc, getDoc } from "firebase/firestore";
-import { type User } from "firebase/auth";
-import { db } from "../config/firebase";
 import { usePathname } from "next/navigation";
 
 export default function NavBar () {
-    const { user } = useAuth();
+    const { user, isAdmin } = useAuth();
 
     return (
         <div>
-            {user ? <LoggedInNavBar user={user}/> : <LoggedOutNavBar/>}
+            {user ? <LoggedInNavBar admin={isAdmin} /> : <LoggedOutNavBar/>}
         </div>
     )
 }
 
-function LoggedInNavBar({user} : { user : User }) {
+function LoggedInNavBar({ admin }: { admin: boolean }) {
     const pathname = usePathname();
     const inConsole = pathname.startsWith("/console");
-    const [admin, setAdmin] = useState(false);
-
-    useEffect(() => {
-        const checkRole = async () => {
-            const snapshot = await getDoc(doc(collection(db, "userProfile"), user.uid));
-            setAdmin(snapshot.exists() && snapshot.data().role === "Admin");
-        };
-        checkRole();
-    }, [user.uid]);
 
     return (
         <div className="px-4 py-2 bg-white flex border items-center justify-between">
