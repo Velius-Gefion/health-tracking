@@ -1,16 +1,17 @@
 "use client";
 
 import { auth, db } from "../../config/firebase";
-import NavBar from "@/src/component/NavBar";
+import PortalAuthCard from "@/src/component/PortalAuthCard";
+import { isUserBanned } from "@/src/features/userStatus";
 import { FirebaseError } from "firebase/app";
 import { sendPasswordResetEmail, signInWithEmailAndPassword, signOut } from "firebase/auth";
-import { doc, runTransaction } from "firebase/firestore";
+import { doc, getDocFromServer, runTransaction } from "firebase/firestore";
+import { KeyRound, LogIn } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useRef, useState } from "react";
 
 const resetMessage = "If an account exists for that email, you’ll receive a link to reset your password.";
-const fieldClassName = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-800";
 
 export default function Login() {
     const router = useRouter();
@@ -42,10 +43,23 @@ export default function Login() {
             }
 
             const { user } = await signInWithEmailAndPassword(auth, email.trim(), password);
+            const profileRef = doc(db, "userProfile", user.uid);
+            let banned;
+            try {
+                const profile = await getDocFromServer(profileRef);
+                banned = await isUserBanned(profile.data());
+            } catch (error) {
+                if (auth.currentUser?.uid === user.uid) await signOut(auth);
+                throw error;
+            }
+            if (banned) {
+                router.replace("/");
+                return;
+            }
+
             const lastSignInTime = user.metadata.lastSignInTime;
 
             if (lastSignInTime) {
-                const profileRef = doc(db, "userProfile", user.uid);
                 await runTransaction(db, async (transaction) => {
                     const profile = await transaction.get(profileRef);
                     if (!profile.exists()) return;
@@ -75,6 +89,9 @@ export default function Login() {
                 case "auth/invalid-email":
                     text = "Enter a valid email address.";
                     break;
+                case "auth/user-disabled":
+                    text = "This account is disabled. Contact the school for help.";
+                    break;
                 case "auth/too-many-requests":
                     text = "Too many attempts. Please wait a few minutes and try again.";
                     break;
@@ -89,86 +106,60 @@ export default function Login() {
     }
 
     return (
-        <div className="flex min-h-dvh flex-col bg-teal-50/60 font-sans text-slate-950">
-            <NavBar />
-            <main className="mx-auto flex w-full max-w-md flex-1 items-center px-5 py-10 sm:py-16">
-                <section className="w-full rounded-2xl border border-teal-900/10 bg-white p-6 shadow-sm sm:p-8" aria-labelledby="login-title">
-                    <h1 id="login-title" className="text-3xl font-semibold tracking-tight">
-                        {recovering ? "Reset your password" : "Log in"}
-                    </h1>
-                    {recovering && <p className="mt-2 text-sm leading-relaxed text-slate-600">Enter the email address you use for the ANHS portal.</p>}
+        <PortalAuthCard
+            title={recovering ? "Reset your password" : "Log in"}
+            description={recovering ? "Enter the email address you use for the ANHS portal." : "Sign in to submit a health concern or check for a reply."}
+            icon={recovering ? <KeyRound size={21} aria-hidden="true" /> : <LogIn size={21} aria-hidden="true" />}
+        >
+            <form method="post" onSubmit={handleSubmit} className="mt-6 space-y-5">
+                <label className="block space-y-1.5 text-sm font-medium">
+                    <span className="block">Email address</span>
+                    <input
+                        ref={emailInput}
+                        name="email"
+                        type="email"
+                        autoComplete={recovering ? "email" : "username"}
+                        required
+                        value={email}
+                        onChange={(event) => setEmail(event.target.value)}
+                        className="portal-field"
+                    />
+                </label>
+                {!recovering && (
+                    <label className="block space-y-1.5 text-sm font-medium">
+                        <span className="block">Password</span>
+                        <input
+                            name="password"
+                            type="password"
+                            autoComplete="current-password"
+                            required
+                            value={password}
+                            onChange={(event) => setPassword(event.target.value)}
+                            className="portal-field"
+                        />
+                    </label>
+                )}
 
-                    <form method="post" onSubmit={handleSubmit} className="mt-6 space-y-5">
-                        <label className="block space-y-1.5 text-sm font-medium">
-                            <span className="block">Email address</span>
-                            <input
-                                ref={emailInput}
-                                name="email"
-                                type="email"
-                                autoComplete={recovering ? "email" : "username"}
-                                required
-                                value={email}
-                                onChange={(event) => setEmail(event.target.value)}
-                                className={fieldClassName}
-                            />
-                        </label>
-                        {!recovering && (
-                            <label className="block space-y-1.5 text-sm font-medium">
-                                <span className="block">Password</span>
-                                <input
-                                    name="password"
-                                    type="password"
-                                    autoComplete="current-password"
-                                    required
-                                    value={password}
-                                    onChange={(event) => setPassword(event.target.value)}
-                                    className={fieldClassName}
-                                />
-                            </label>
-                        )}
+                {feedback && (
+                    <p
+                        role={feedback.kind === "error" ? "alert" : "status"}
+                        className={`rounded-xl px-3 py-2 text-sm ${feedback.kind === "error" ? "bg-danger text-danger-ink" : "bg-success text-success-ink"}`}
+                    >
+                        {feedback.text}
+                    </p>
+                )}
 
-                        {feedback && (
-                            <p
-                                role={feedback.kind === "error" ? "alert" : "status"}
-                                className={`rounded-lg px-3 py-2 text-sm ${feedback.kind === "error" ? "bg-red-50 text-red-800" : "bg-teal-50 text-teal-900"}`}
-                            >
-                                {feedback.text}
-                            </p>
-                        )}
+                <button type="submit" disabled={pending} className="portal-button w-full disabled:cursor-wait">
+                    {recovering ? (pending ? "Sending…" : "Send reset link") : (pending ? "Logging in…" : "Log in")}
+                </button>
+            </form>
 
-                        <button type="submit" disabled={pending} className="w-full rounded-lg bg-teal-800 px-4 py-3 font-medium text-white hover:bg-teal-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-800 disabled:cursor-wait disabled:opacity-70">
-                            {recovering ? (pending ? "Sending…" : "Send reset link") : (pending ? "Logging in…" : "Log in")}
-                        </button>
-                    </form>
-
-                    <div className="mt-5 flex flex-wrap justify-between gap-3 text-sm font-medium text-teal-800">
-                        <button type="button" disabled={pending} onClick={toggleRecovery} className="rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 disabled:opacity-60">
-                            {recovering ? "Back to log in" : "Forgot password?"}
-                        </button>
-                        {!recovering && <Link href="/register" className="rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-4">Create an account</Link>}
-                    </div>
-                </section>
-            </main>
-        </div>
+            <div className="mt-5 flex flex-wrap justify-between gap-3 border-t border-line pt-5 text-sm">
+                <button type="button" disabled={pending} onClick={toggleRecovery} className="portal-link disabled:opacity-60">
+                    {recovering ? "Back to log in" : "Forgot password?"}
+                </button>
+                {!recovering && <Link href="/register" className="portal-link">Create an account</Link>}
+            </div>
+        </PortalAuthCard>
     );
-}
-
-
-export const Logout = () => {
-    const router = useRouter();   
-    
-    const logout = async () => {
-        try {
-            await signOut(auth);
-            router.replace("/");
-        } catch (errr) {
-            console.error(errr);
-        }
-    }
-
-    return (
-        <a onClick={logout}>
-            Logout
-        </a>
-    )
 }

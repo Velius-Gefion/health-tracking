@@ -1,5 +1,6 @@
 import { db } from "@/src/config/firebase";
-import { collection, doc, DocumentReference, getDoc, getDocs, limit, query, runTransaction, where, type DocumentSnapshot } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, runTransaction, type DocumentSnapshot } from "firebase/firestore";
+import { findUniqueDocumentIdByCode, getCollectionDocumentId } from "./firestoreLookup";
 
 function readRole(snapshot: DocumentSnapshot) {
     const role = snapshot.data();
@@ -13,11 +14,7 @@ function readRole(snapshot: DocumentSnapshot) {
 export type UserRole = ReturnType<typeof readRole>;
 
 export function getUserRoleId(roleId: unknown): string | null {
-    if (roleId instanceof DocumentReference) {
-        return roleId.parent.path === "userRole" ? roleId.id : null;
-    }
-
-    return typeof roleId === "string" && roleId.length > 0 && !roleId.includes("/") ? roleId : null;
+    return getCollectionDocumentId("userRole", roleId);
 }
 
 export async function getUserRole(roleId: string) {
@@ -30,9 +27,8 @@ export async function listUserRoles() {
     return snapshot.docs.map(readRole).filter((role) => role.code && role.name);
 }
 
-export async function getDefaultUserRoleId() {
-    const roles = await getDocs(query(collection(db, "userRole"), where("code", "==", "user"), limit(2)));
-    return roles.size === 1 ? roles.docs[0].id : null;
+export function getDefaultUserRoleId() {
+    return findUniqueDocumentIdByCode("userRole", "user");
 }
 
 export async function updateUserRole(userId: string, currentRoleId: string | null, newRoleId: string) {

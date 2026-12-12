@@ -4,7 +4,7 @@ import logo from "@/src/component/assets/anhs-logo.png"
 
 export default function LoadingScreen () {
     return (
-        <div className="flex flex-1 flex-col gap-3 items-center justify-center min-h-screen bg-white">
+        <div className="flex flex-1 flex-col gap-3 items-center justify-center min-h-screen bg-surface">
             <Image
                 src={logo}
                 alt="ANHS Logo"
@@ -12,7 +12,7 @@ export default function LoadingScreen () {
                 height={100}
             />
             <p className="font-semibold">ANHS Patient Portal</p>
-            <LoaderCircle className="animate-spin size-10 text-blue-500"/>
+            <LoaderCircle className="animate-spin size-10 text-info-ink"/>
         </div>
     )
 }

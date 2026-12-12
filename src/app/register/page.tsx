@@ -1,13 +1,15 @@
 "use client";
 
 import { auth, db } from "../../config/firebase";
-import InputForm from "@/src/component/InputForm";
 import Modal from "@/src/component/Modal";
-import NavBar from "@/src/component/NavBar";
+import PortalAuthCard from "@/src/component/PortalAuthCard";
 import { getDefaultUserRoleId } from "@/src/features/userRole";
+import { findActiveUserStatusId } from "@/src/features/userStatus";
 import { FirebaseError } from "firebase/app";
 import { createUserWithEmailAndPassword, type User } from "firebase/auth";
-import { collection, doc, getDocs, limit, query, runTransaction, where } from "firebase/firestore";
+import { doc, runTransaction } from "firebase/firestore";
+import { UserRoundPlus } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
@@ -43,12 +45,12 @@ export default function Register () {
                 throw new Error("Registration session changed");
             }
 
-            const [roleId, activeStatuses] = await Promise.all([
+            const [roleId, statusId] = await Promise.all([
                 getDefaultUserRoleId(),
-                getDocs(query(collection(db, "userStatus"), where("code", "==", "active"), limit(2))),
+                findActiveUserStatusId(),
             ]);
             if (!roleId) throw new Error("Expected one userRole document with code 'user'");
-            if (activeStatuses.size !== 1) throw new Error("Expected one userStatus document with code 'active'");
+            if (!statusId) throw new Error("No Active status was found in the Firestore userStatus collection.");
 
             const profileRef = doc(db, "userProfile", user.uid);
             const profile = {
@@ -56,7 +58,7 @@ export default function Register () {
                 name: null,
                 created_on: user.metadata.creationTime ?? new Date().toISOString(),
                 role_id: roleId,
-                status_id: activeStatuses.docs[0].id,
+                status: statusId,
                 last_signed_in: user.metadata.lastSignInTime ?? null,
             } satisfies UserProfileDocument;
 
@@ -122,47 +124,38 @@ export default function Register () {
     }
 
     return (
-        <div>
-            <NavBar/>
-
+        <PortalAuthCard
+            title={profileUser ? "Finish setup" : "Create an account"}
+            description={profileUser ? "Finish saving your profile to start using the portal." : "Register with your email address to submit and track your concerns."}
+            icon={<UserRoundPlus size={21} aria-hidden="true" />}
+        >
             {profileUser ? (
-                <div className="m-4 rounded border bg-white p-4">
-                    <p className="mb-3">Finish setting up your account.</p>
-                    <button type="button" onClick={handleRegister} disabled={submitting} className="rounded bg-teal-800 px-4 py-2 text-white disabled:opacity-60">
-                        {submitting ? "Saving profile…" : "Finish setup"}
+                <button type="button" onClick={handleRegister} disabled={submitting} className="portal-button mt-6 w-full">
+                    {submitting ? "Saving profile…" : "Finish setup"}
+                </button>
+            ) : (
+                <form method="post" onSubmit={(event) => { event.preventDefault(); void handleRegister(); }} className="mt-6 space-y-5">
+                    <label className="block space-y-1.5 text-sm font-medium">
+                        <span className="block">Email address</span>
+                        <input type="email" name="email" autoComplete="email" required value={email}
+                            disabled={submitting} onChange={(event) => setEmail(event.target.value)} className="portal-field" />
+                    </label>
+                    <label className="block space-y-1.5 text-sm font-medium">
+                        <span className="block">Password</span>
+                        <input type="password" name="password" autoComplete="new-password" minLength={6} required value={password}
+                            aria-describedby="registration-password-help" disabled={submitting}
+                            onChange={(event) => setPassword(event.target.value)} className="portal-field" />
+                        <span id="registration-password-help" className="block text-xs font-normal text-muted">Use at least 6 characters.</span>
+                    </label>
+                    <button type="submit" disabled={submitting} className="portal-button w-full">
+                        {submitting ? "Registering…" : "Register"}
                     </button>
-                </div>
-            ) : <InputForm
-                header = {{ name: "Register" }}
-                fields={[
-                    {
-                        label: { name: "Email: "},
-                        placeholder: "sample@example.com", 
-                        type: "email",
-                        required: true,
-                        value: email,
-                        onChange: setEmail,
-                    }, {
-                        label: { name: "Password: " },
-                        placeholder: "Password",
-                        type: "password",
-                        required: true,
-                        value: password,
-                        onChange: setPassword,
-                    }
-                ]}
-                buttons={[{
-                    title: submitting ? "Registering…" : "Register",
-                    onPress: handleRegister
-                }]}
-            />}
-            <Modal 
-                open={open} 
-                title={title}
-                onClose={() => setOpen(false)} 
-            >
+                </form>
+            )}
+            {!profileUser && <p className="mt-5 border-t border-line pt-5 text-sm text-muted">Already registered? <Link href="/login" className="portal-link">Log in</Link></p>}
+            <Modal open={open} title={title} onClose={() => setOpen(false)} widthClassName="max-w-md">
                 <p>{message}</p>
             </Modal>
-        </div>
+        </PortalAuthCard>
     )
 }

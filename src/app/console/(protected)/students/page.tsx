@@ -1,11 +1,16 @@
 "use client";
 
 import { useAuth } from "@/src/component/AuthProvider";
-import Sidebar from "@/src/component/SideBar";
+import ConcernCard from "@/src/component/ConcernCard";
+import FilterButtons from "@/src/component/FilterButtons";
+import SearchField from "@/src/component/SearchField";
+import SideDrawer from "@/src/component/SideDrawer";
 import { db } from "@/src/config/firebase";
-import { collection, doc, DocumentReference, getDoc, getDocs, updateDoc } from "firebase/firestore";
-import { Search, X } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { watchUserConcerns, type Concern } from "@/src/features/concern";
+import { getCollectionDocumentId } from "@/src/features/firestoreLookup";
+import { getCategory, listStudentOptions, lookupLabel, lookupText, readStudentLookup, studentFields, type StudentLookup, type StudentLookupCollection, type StudentOption } from "@/src/features/studentOptions";
+import { collection, doc, getDoc, getDocs, updateDoc } from "firebase/firestore";
+import { type FormEvent, useEffect, useState } from "react";
 
 type StudentListEntry = Pick<StudentProfile, "id" | "name" | "email" | "student_id"> & {
     category: StudentCategory | null;
@@ -17,65 +22,24 @@ type StudentListEntry = Pick<StudentProfile, "id" | "name" | "email" | "student_
     strandId: string | null;
 };
 
-type StudentLookup = { code: string | null; name: string | null; year: string | null };
-type StudentLookupCollection = "studentCategory" | "studentYearLevel" | "studentStrand";
-
 const categories = [
     { value: "all", label: "All" },
     { value: "junior", label: "Junior high" },
     { value: "senior", label: "Senior high" },
 ] as const;
 
+const drawerViews = [
+    { value: "details", label: "Details" },
+    { value: "history", label: "Concern history" },
+] as const;
+
 const grades: readonly StudentGrade[] = ["7", "8", "9", "10", "11", "12"];
 const strands: readonly StudentStrand[] = ["ABM", "STEM", "HUMMS"];
 
-const studentFields = [
-    { key: "categoryId", labelKey: "categoryLabel", field: "student_category_id", collection: "studentCategory", label: "Category" },
-    { key: "gradeId", labelKey: "grade", field: "student_year_level_id", collection: "studentYearLevel", label: "Grade" },
-    { key: "strandId", labelKey: "strand", field: "student_strand_id", collection: "studentStrand", label: "Strand" },
-] as const;
-
 type StudentFieldKey = (typeof studentFields)[number]["key"];
 type StudentDraft = Record<StudentFieldKey | "name" | "student_id", string>;
-type StudentOption = { id: string; label: string; category: StudentCategory | null };
 const inlineValue = "__inline_value__";
-const inputClassName = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-sky-700 disabled:opacity-60";
-
-function getLookupId(collectionName: StudentLookupCollection, value: unknown) {
-    if (value instanceof DocumentReference) {
-        return value.parent.path === collectionName ? value.id : null;
-    }
-
-    return typeof value === "string" && value.length > 0 && !value.includes("/") ? value : null;
-}
-
-function lookupText(value: unknown) {
-    if (typeof value === "number" && Number.isFinite(value)) return String(value);
-    return typeof value === "string" ? value.trim() || null : null;
-}
-
-function getCategory(value: string | null | undefined): StudentCategory | null {
-    switch (value?.toLowerCase()) {
-        case "junior":
-        case "junior high":
-        case "junior high school":
-        case "jhs":
-            return "junior";
-        case "senior":
-        case "senior high":
-        case "senior high school":
-        case "shs":
-            return "senior";
-        default:
-            return null;
-    }
-}
-
-function lookupLabel(collectionName: StudentLookupCollection, lookup: StudentLookup) {
-    if (lookup.name) return lookup.name;
-    if (collectionName === "studentYearLevel" && lookup.year) return `Grade ${lookup.year}`;
-    return lookup.code;
-}
+const inputClassName = "w-full rounded-lg border border-edge bg-surface px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus disabled:opacity-60";
 
 function studentDraft(student: StudentListEntry): StudentDraft {
     return {
@@ -87,12 +51,44 @@ function studentDraft(student: StudentListEntry): StudentDraft {
     };
 }
 
+function ConcernHistory({ student }: { student: StudentListEntry }) {
+    const [concerns, setConcerns] = useState<Concern[] | null>(null);
+    const [loadError, setLoadError] = useState(false);
+    const [attempt, setAttempt] = useState(0);
+
+    useEffect(() => watchUserConcerns(student.id, setConcerns, () => setLoadError(true)), [student.id, attempt]);
+
+    return (
+        <section className="space-y-3 p-5 sm:p-6" aria-label="Concern history">
+            <p className="wrap-anywhere font-medium">{student.name || student.email || student.student_id}</p>
+            {loadError ? (
+                <div className="space-y-2 rounded-xl border border-danger-line bg-danger p-4">
+                    <p role="alert" className="text-danger-ink">Couldn’t load this student’s concerns.</p>
+                    <button type="button" className="font-medium text-info-ink underline" onClick={() => {
+                        setConcerns(null);
+                        setLoadError(false);
+                        setAttempt((current) => current + 1);
+                    }}>Try again</button>
+                </div>
+            ) : concerns === null ? (
+                <p role="status" className="text-muted">Loading concern history…</p>
+            ) : concerns.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-edge p-4 text-muted">This student has no recorded concerns.</p>
+            ) : (
+                <ul aria-label="Concerns, newest first">
+                    {concerns.map((concern) => <li key={concern.id}><ConcernCard concern={concern} showStaffNames /></li>)}
+                </ul>
+            )}
+        </section>
+    );
+}
+
 function StudentDetails({ student, onClose, onSave }: {
     student: StudentListEntry;
     onClose: () => void;
     onSave: (student: StudentListEntry) => void;
 }) {
-    const dialogRef = useRef<HTMLDialogElement>(null);
+    const [view, setView] = useState<(typeof drawerViews)[number]["value"]>("details");
     const [draft, setDraft] = useState(() => studentDraft(student));
     const [options, setOptions] = useState<Partial<Record<StudentFieldKey, StudentOption[]>>>({});
     const [optionError, setOptionError] = useState(false);
@@ -100,20 +96,9 @@ function StudentDetails({ student, onClose, onSave }: {
     const [feedback, setFeedback] = useState<{ error: boolean; text: string } | null>(null);
 
     useEffect(() => {
-        const dialog = dialogRef.current;
-        if (dialog && !dialog.open) dialog.showModal();
-    }, []);
-
-    useEffect(() => {
         let active = true;
         for (const field of studentFields) {
-            void getDocs(collection(db, field.collection)).then((snapshot) => {
-                const choices = snapshot.docs.flatMap((entry) => {
-                    const lookup = readStudentLookup(entry.data());
-                    const label = lookupLabel(field.collection, lookup);
-                    return label ? [{ id: entry.id, label, category: getCategory(lookup.code) ?? getCategory(lookup.name) }] : [];
-                });
-                choices.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+            void listStudentOptions(field.collection).then((choices) => {
                 if (active) setOptions((current) => ({ ...current, [field.key]: choices }));
             }).catch(() => { if (active) setOptionError(true); });
         }
@@ -131,7 +116,7 @@ function StudentDetails({ student, onClose, onSave }: {
 
     async function saveDetails(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        if (saving || !hasChanges) return;
+        if (view !== "details" || saving || !hasChanges) return;
 
         const changes: Record<string, string | null> = {};
         const updated = { ...student };
@@ -171,66 +156,52 @@ function StudentDetails({ student, onClose, onSave }: {
     }
 
     return (
-        <dialog
-            ref={dialogRef}
-            aria-labelledby="student-details-title"
+        <SideDrawer
+            title="Student details"
             onClose={onClose}
-            onClick={(event) => {
-                if (event.target === event.currentTarget) event.currentTarget.close();
-            }}
-            className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-lg overflow-hidden border-l border-slate-200 bg-white p-0 text-slate-950 shadow-xl backdrop:bg-slate-950/45"
+            onSubmit={saveDetails}
+            closeLabel="Close"
+            feedback={view === "details" && feedback && <p role={feedback.error ? "alert" : "status"} className={feedback.error ? "mb-3 text-danger-ink" : "mb-3 text-success-ink"}>{feedback.text}</p>}
+            actions={view === "details" && (
+                <button type="submit" disabled={saving || !hasChanges} className="rounded-lg bg-primary px-4 py-2 font-medium text-white hover:bg-primary-hover disabled:opacity-50">{saving ? "Saving?" : "Save changes"}</button>
+            )}
         >
-            <form method="post" onSubmit={saveDetails} className="flex h-full flex-col text-sm">
-                <header className="flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-6">
-                    <h2 id="student-details-title" className="text-lg font-semibold">Student details</h2>
-                    <button type="button" aria-label="Close student details" onClick={() => dialogRef.current?.close()} className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-sky-700">
-                        <X size={20} aria-hidden="true" />
-                    </button>
-                </header>
-                <div className="flex-1 space-y-4 overflow-y-auto overscroll-contain p-5 sm:p-6">
-                    <label className="block space-y-1.5 font-medium">
-                        <span className="block">Name</span>
-                        <input value={draft.name} onChange={(event) => changeField("name", event.target.value)} disabled={saving} className={inputClassName} />
-                    </label>
-                    <label className="block space-y-1.5 font-medium">
-                        <span className="block">Student number</span>
-                        <input value={draft.student_id} onChange={(event) => changeField("student_id", event.target.value)} disabled={saving} className={inputClassName} />
-                    </label>
-                    <dl className="rounded-lg bg-slate-50 px-3 py-2">
-                        <dt className="font-medium">Sign-in email</dt>
-                        <dd className="wrap-anywhere text-slate-600">{student.email || "—"}</dd>
-                    </dl>
-                    {optionError && <p role="alert" className="text-red-700">Some choices couldn’t be loaded. Reopen the panel to try again.</p>}
-                    {studentFields.map(({ key, labelKey, label }) => {
-                        const choices = options[key];
-                        const currentValue = original[key];
-                        const showCurrent = currentValue && !choices?.some(({ id }) => id === currentValue);
-                        return (
-                            <label key={key} className="block space-y-1.5 font-medium">
-                                <span className="block">{label}</span>
-                                <select value={draft[key]} onChange={(event) => changeField(key, event.target.value)} disabled={saving || !choices} className={inputClassName}>
-                                    <option value="">Unassigned</option>
-                                    {showCurrent && <option value={currentValue}>{student[labelKey] ?? "Current selection"}</option>}
-                                    {choices?.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-                                </select>
-                            </label>
-                        );
-                    })}
-                </div>
-                <footer className="shrink-0 border-t border-slate-200 bg-slate-50 px-5 py-4 sm:px-6">
-                    {feedback && <p role={feedback.error ? "alert" : "status"} className={feedback.error ? "mb-3 text-red-700" : "mb-3 text-teal-800"}>{feedback.text}</p>}
-                    <div className="flex justify-end gap-2">
-                        <button type="button" onClick={() => dialogRef.current?.close()} className="rounded-lg border border-slate-300 bg-white px-4 py-2 font-medium text-slate-700 hover:bg-slate-100">Close</button>
-                        <button type="submit" disabled={saving || !hasChanges} className="rounded-lg bg-sky-800 px-4 py-2 font-medium text-white hover:bg-sky-900 disabled:opacity-50">{saving ? "Saving…" : "Save changes"}</button>
-                    </div>
-                </footer>
-            </form>
-        </dialog>
+            <div className="px-5 pt-5 sm:px-6 sm:pt-6">
+                <FilterButtons label="Student drawer view" options={drawerViews} value={view} onChange={setView} />
+            </div>
+            <div hidden={view !== "details"} className="space-y-4 p-5 sm:p-6">
+                <label className="block space-y-1.5 font-medium">
+                    <span className="block">Name</span>
+                    <input value={draft.name} onChange={(event) => changeField("name", event.target.value)} disabled={saving} className={inputClassName} />
+                </label>
+                <label className="block space-y-1.5 font-medium">
+                    <span className="block">Student number</span>
+                    <input value={draft.student_id} onChange={(event) => changeField("student_id", event.target.value)} disabled={saving} className={inputClassName} />
+                </label>
+                <dl className="rounded-lg bg-subtle px-3 py-2">
+                    <dt className="font-medium">Sign-in email</dt>
+                    <dd className="wrap-anywhere text-muted">{student.email || "—"}</dd>
+                </dl>
+                {optionError && <p role="alert" className="text-danger-ink">Some choices couldn’t be loaded. Reopen the panel to try again.</p>}
+                {studentFields.map(({ key, labelKey, label }) => {
+                    const choices = options[key];
+                    const currentValue = original[key];
+                    const showCurrent = currentValue && !choices?.some(({ id }) => id === currentValue);
+                    return (
+                        <label key={key} className="block space-y-1.5 font-medium">
+                            <span className="block">{label}</span>
+                            <select value={draft[key]} onChange={(event) => changeField(key, event.target.value)} disabled={saving || !choices} className={inputClassName}>
+                                <option value="">Unassigned</option>
+                                {showCurrent && <option value={currentValue}>{student[labelKey] ?? "Current selection"}</option>}
+                                {choices?.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                            </select>
+                        </label>
+                    );
+                })}
+            </div>
+            {view === "history" && <ConcernHistory student={student} />}
+        </SideDrawer>
     );
-}
-
-function readStudentLookup(data: { name?: unknown; code?: unknown; year?: unknown } | undefined): StudentLookup {
-    return { name: lookupText(data?.name), code: lookupText(data?.code), year: lookupText(data?.year) };
 }
 
 function StudentList() {
@@ -275,9 +246,9 @@ function StudentList() {
                     const categoryLink = data.student_category_id === undefined ? data.category_id ?? (inlineCategory ? null : data.category) : data.student_category_id;
                     const gradeLink = data.student_year_level_id === undefined ? data.year_level_id ?? data.grade_id ?? (inlineGrade ? null : data.grade) : data.student_year_level_id;
                     const strandLink = data.student_strand_id === undefined ? data.strand_id ?? (inlineStrand ? null : data.strand) : data.student_strand_id;
-                    const categoryId = getLookupId("studentCategory", categoryLink);
-                    const gradeId = getLookupId("studentYearLevel", gradeLink);
-                    const strandId = getLookupId("studentStrand", strandLink);
+                    const categoryId = getCollectionDocumentId("studentCategory", categoryLink);
+                    const gradeId = getCollectionDocumentId("studentYearLevel", gradeLink);
+                    const strandId = getCollectionDocumentId("studentStrand", strandLink);
                     if (!studentId && !categoryId && !gradeId && !strandId && !inlineCategory && !inlineGrade && !inlineStrand) return null;
 
                     const [category, grade, strand] = await Promise.all([
@@ -330,37 +301,15 @@ function StudentList() {
 
     return (
         <div className="space-y-4">
-            {loadError === "lookups" && <p role="alert" className="text-sm text-amber-800">Some student details couldn’t be loaded.</p>}
+            {loadError === "lookups" && <p role="alert" className="text-sm text-warning-ink">Some student details couldn’t be loaded.</p>}
             <div className="flex flex-wrap items-center gap-3">
-                <label className="relative w-full sm:w-80">
-                    <span className="sr-only">Search students by name, email, or student number</span>
-                    <Search size={16} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-500" />
-                    <input
-                        type="search"
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                        placeholder="Search name, email, or student number"
-                        className="w-full rounded-lg border border-slate-200 bg-white py-2 pr-3 pl-9 text-sm focus-visible:outline-2 focus-visible:outline-sky-700"
-                    />
-                </label>
-                <div role="group" aria-label="Filter students by category" className="inline-flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-1">
-                    {categories.map(({ value, label }) => (
-                        <button
-                            key={value}
-                            type="button"
-                            aria-pressed={category === value}
-                            onClick={() => setCategory(value)}
-                            className="rounded-md px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 aria-pressed:bg-sky-100 aria-pressed:text-sky-900 focus-visible:outline-2 focus-visible:outline-sky-700"
-                        >
-                            {label}
-                        </button>
-                    ))}
-                </div>
+                <SearchField label="Search students by name, email, or student number" placeholder="Search name, email, or student number" value={search} onChange={setSearch} className="w-full sm:w-80" />
+                <FilterButtons label="Filter students by category" options={categories} value={category} onChange={setCategory} />
             </div>
 
-            <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+            <div className="overflow-x-auto rounded-lg border border-line bg-surface">
                 <table aria-label="Student profiles" className="w-full text-left text-sm">
-                    <thead className="bg-slate-50">
+                    <thead className="bg-subtle">
                         <tr>
                             <th scope="col" className="px-4 py-3">Name</th>
                             <th scope="col" className="whitespace-nowrap px-4 py-3">Student number</th>
@@ -370,14 +319,14 @@ function StudentList() {
                             <th scope="col" className="px-4 py-3">Strand</th>
                         </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
+                    <tbody className="divide-y divide-line">
                         {filteredStudents.map((student) => (
-                            <tr key={student.id} className="cursor-pointer hover:bg-slate-50 focus-within:bg-slate-50" onClick={(event) => {
+                            <tr key={student.id} className="cursor-pointer hover:bg-subtle focus-within:bg-subtle" onClick={(event) => {
                                 event.currentTarget.querySelector("button")?.focus();
                                 setSelectedStudentId(student.id);
                             }}>
                                 <th scope="row" className="px-4 py-3 font-medium">
-                                    <button type="button" aria-haspopup="dialog" aria-label={`Edit ${student.name || student.email || student.student_id || "student details"}`} className="rounded-sm text-left text-sky-800 focus-visible:outline-2 focus-visible:outline-offset-4">
+                                    <button type="button" aria-haspopup="dialog" aria-label={`Edit ${student.name || student.email || student.student_id || "student details"}`} className="rounded-sm text-left text-info-ink focus-visible:outline-2 focus-visible:outline-offset-4">
                                         {student.name || "—"}
                                     </button>
                                 </th>
@@ -390,7 +339,7 @@ function StudentList() {
                         ))}
                         {filteredStudents.length === 0 && (
                             <tr>
-                                <td colSpan={6} className="px-4 py-6 text-center text-slate-600">
+                                <td colSpan={6} className="px-4 py-6 text-center text-muted">
                                     <span role="status">{listedStudents.length === 0 ? "No student profiles found." : "No students match your search or filter."}</span>
                                 </td>
                             </tr>
@@ -414,13 +363,12 @@ export default function Students() {
     const { user } = useAuth();
 
     return (
-        <div className="flex flex-row min-h-screen">
-            <Sidebar />
-            <main className="min-w-0 flex-1 p-4">
-                <h1 className="text-2xl font-semibold">Student List</h1>
-                <p className="mb-4 mt-1 text-sm text-gray-600">Signed in as {user?.email}</p>
+        <>
+            <main className="console-page space-y-6">
+                <h1 className="console-heading">Student List</h1>
+                <p className="mb-4 mt-1 text-sm text-muted">Signed in as {user?.email}</p>
                 {user && <StudentList key={user.uid} />}
             </main>
-        </div>
+        </>
     );
 }

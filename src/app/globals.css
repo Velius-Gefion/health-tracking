@@ -3,6 +3,27 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
+  --surface: #ffffff;
+  --subtle: #f8fafc;
+  --raised: #f1f5f9;
+  --line: #e2e8f0;
+  --edge: #cbd5e1;
+  --ink: #0f172a;
+  --muted: #475569;
+  --primary: #244f83;
+  --primary-hover: #1d416e;
+  --focus: #2563a8;
+  --info: #edf5fe;
+  --info-line: #bdd5f1;
+  --info-ink: #1c4f88;
+  --success: #eaf8f3;
+  --success-line: #abe0ce;
+  --success-ink: #115d50;
+  --warning: #fef4dd;
+  --warning-ink: #80510c;
+  --danger: #fff0f0;
+  --danger-line: #f1c3c5;
+  --danger-ink: #a42638;
 }
 
 @theme inline {
@@ -10,19 +31,122 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    /* --background: #0a0a0a;
-    --foreground: #ededed; */
-    --background: #ededed;
-    --foreground: #0a0a0a;
-  }
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-focus: var(--focus);
+  --color-info: var(--info);
+  --color-info-line: var(--info-line);
+  --color-info-ink: var(--info-ink);
+  --color-success: var(--success);
+  --color-success-line: var(--success-line);
+  --color-success-ink: var(--success-ink);
+  --color-warning: var(--warning);
+  --color-warning-ink: var(--warning-ink);
+  --color-danger: var(--danger);
+  --color-danger-line: var(--danger-line);
+  --color-danger-ink: var(--danger-ink);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+}
+
+.app-shell {
+  color-scheme: light;
+  background: #f3f6fb;
+  color: var(--ink);
+  font-family: var(--font-geist-sans), Arial, sans-serif;
+}
+
+html:has(.app-shell[data-theme="dark"]) {
+  color-scheme: dark;
+}
+
+.app-shell[data-theme="dark"] {
+  color-scheme: dark;
+  background: #0d131e;
+  --surface: #151e2c;
+  --subtle: #192434;
+  --raised: #202e42;
+  --line: #2b3a50;
+  --edge: #435772;
+  --ink: #edf3fb;
+  --muted: #aabbd0;
+  --primary: #325f99;
+  --primary-hover: #295387;
+  --focus: #8bbcff;
+  --info: #1b304b;
+  --info-line: #345782;
+  --info-ink: #a2ccff;
+  --success: #16332f;
+  --success-line: #2f5d53;
+  --success-ink: #a2e4d1;
+  --warning: #3b2d1c;
+  --warning-ink: #f5cd85;
+  --danger: #3b2330;
+  --danger-line: #63394b;
+  --danger-ink: #ffc0ca;
+}
+
+.console-page {
+  width: min(100%, 88rem);
+  margin-inline: auto;
+  padding: clamp(1rem, 3.3vw, 3rem);
+}
+
+.console-heading {
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+  font-weight: 650;
+}
+
+@layer components {
+  .portal-container {
+    @apply mx-auto w-full max-w-6xl px-4 sm:px-7;
+  }
+
+  .portal-panel {
+    @apply rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-7;
+  }
+
+  .portal-heading {
+    @apply text-3xl font-semibold tracking-tight sm:text-4xl;
+  }
+
+  .portal-field {
+    @apply w-full rounded-xl border border-edge bg-surface px-3.5 py-2.5 text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus disabled:bg-subtle;
+  }
+
+  .portal-button,
+  .portal-button-secondary {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-60;
+  }
+
+  .portal-button {
+    @apply bg-primary text-white hover:bg-primary-hover;
+  }
+
+  .portal-button-secondary {
+    @apply border border-edge bg-surface text-ink hover:bg-raised;
+  }
+
+  .portal-link {
+    @apply rounded-sm font-semibold text-info-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-focus;
+  }
+}
+
+.portal-crest {
+  background:
+    radial-gradient(circle at 50% 45%, #406894 0%, transparent 68%),
+    linear-gradient(145deg, #234872, #10243c);
 }
