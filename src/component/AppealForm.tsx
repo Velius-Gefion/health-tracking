@@ -4,8 +4,8 @@ import { db } from "@/src/config/firebase";
 import type { Appeal } from "@/src/features/appeal";
 import { addDoc, collection } from "firebase/firestore";
 import { type FormEvent, useState } from "react";
-import LogoutButton from "./LogoutButton";
 import AppealList from "./AppealList";
+import NavBar from "./NavBar";
 
 export default function AppealForm({ email, userId }: { email: string | null; userId: string }) {
     const [message, setMessage] = useState("");
@@ -27,35 +27,40 @@ export default function AppealForm({ email, userId }: { email: string | null; us
     }
 
     return (
-        <main className="min-h-dvh bg-teal-50/60 px-5 py-12 text-slate-950">
-            <section className="mx-auto max-w-lg space-y-5 rounded-2xl border border-teal-900/10 bg-white p-6 shadow-sm sm:p-8">
-                <header className="flex items-start justify-between gap-4">
-                    <h1 className="text-2xl font-semibold">Appeal a ban</h1>
-                    <div className="text-sm text-teal-800"><LogoutButton /></div>
+        <>
+            <NavBar />
+            <main className="portal-container space-y-6 py-8 sm:py-12">
+                <header>
+                    <h1 className="portal-heading">Appeal a ban</h1>
+                    <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted sm:text-base">Your portal access is suspended. You can ask an administrator to review the ban.</p>
                 </header>
-                <p className="text-sm text-slate-600">Your portal access is suspended. You can ask an administrator to review the ban.</p>
-                {state === "sent" ? (
-                    <p role="status" className="rounded-lg bg-teal-50 p-4 text-sm text-teal-900">Your appeal was submitted for review.</p>
-                ) : !email ? (
-                    <p role="alert" className="text-sm text-red-700">Contact the school to appeal an account without an email address.</p>
-                ) : (
-                    <form method="post" onSubmit={submit} className="space-y-4 text-sm">
-                        <p className="wrap-anywhere text-slate-600">Email <span className="font-medium text-slate-950">{email}</span></p>
-                        <label className="block space-y-2 font-medium">
-                            <span>Reason for appeal</span>
-                            <textarea value={message} onChange={(event) => setMessage(event.target.value)} rows={6} maxLength={2000} required disabled={state === "sending"} className="block w-full resize-y rounded-lg border border-slate-300 px-3 py-2 font-normal focus-visible:outline-2 focus-visible:outline-teal-800" />
-                        </label>
-                        {state === "error" && <p role="alert" className="text-red-700">Couldn’t submit your appeal. Please try again.</p>}
-                        <button type="submit" disabled={!message.trim() || state === "sending"} className="rounded-lg bg-teal-800 px-4 py-2 font-medium text-white hover:bg-teal-900 disabled:opacity-60">
-                            {state === "sending" ? "Submitting…" : "Submit appeal"}
-                        </button>
-                    </form>
-                )}
-            </section>
-            <section aria-labelledby="appeal-history" className="mx-auto mt-6 max-w-lg space-y-3">
-                <h2 id="appeal-history" className="text-lg font-semibold">Your appeals</h2>
-                <AppealList userId={userId} />
-            </section>
-        </main>
+                <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-7">
+                    <section aria-labelledby="new-appeal" className="portal-panel space-y-5">
+                        <h2 id="new-appeal" className="text-lg font-semibold">New appeal</h2>
+                        {state === "sent" ? (
+                            <p role="status" className="rounded-xl bg-success p-4 text-sm text-success-ink">Your appeal was submitted for review.</p>
+                        ) : !email ? (
+                            <p role="alert" className="text-sm text-danger-ink">Contact the school to appeal an account without an email address.</p>
+                        ) : (
+                            <form method="post" onSubmit={submit} className="space-y-4 text-sm">
+                                <p className="wrap-anywhere text-muted">Email <span className="font-medium text-ink">{email}</span></p>
+                                <label className="block space-y-2 font-medium">
+                                    <span>Reason for appeal</span>
+                                    <textarea value={message} onChange={(event) => setMessage(event.target.value)} rows={6} maxLength={2000} required disabled={state === "sending"} className="portal-field block resize-y font-normal" />
+                                </label>
+                                {state === "error" && <p role="alert" className="text-danger-ink">Couldn’t submit your appeal. Please try again.</p>}
+                                <button type="submit" disabled={!message.trim() || state === "sending"} className="portal-button w-full sm:w-auto">
+                                    {state === "sending" ? "Submitting…" : "Submit appeal"}
+                                </button>
+                            </form>
+                        )}
+                    </section>
+                    <section aria-labelledby="appeal-history" className="portal-panel space-y-4 bg-subtle">
+                        <h2 id="appeal-history" className="text-lg font-semibold">Your appeals</h2>
+                        <AppealList userId={userId} canReply />
+                    </section>
+                </div>
+            </main>
+        </>
     );
 }

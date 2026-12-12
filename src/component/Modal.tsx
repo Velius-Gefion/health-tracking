@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronLeft, X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 
 
 type ModalProps = {
@@ -28,6 +28,7 @@ export default function Modal ({
     zClassName = "z-[120]",
 }: ModalProps) {
     const bodyRef = useRef<HTMLDivElement>(null);
+    const titleId = useId();
 
     useEffect(() => {
         if (!open) return;
@@ -63,28 +64,31 @@ export default function Modal ({
                 onClick={onClose}
             />
             <div
-                className={`relative z-10 w-full ${widthClassName} rounded-2xl border border-steel-700 bg-white shadow-2xl`}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={titleId}
+                className={`relative z-10 w-full ${widthClassName} rounded-2xl border border-line bg-surface text-ink shadow-2xl`}
             >
-                <div className="flex items-center justify-between gap-2 border-b border-steel-800 px-4 py-3">
+                <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
                     <div className="flex min-w-0 flex-1 items-center gap-2">
                         {onBack ? (
                             <button
                                 type="button"
                                 onClick={onBack}
-                                className="me-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-steel-700 text-steel-300 hover:bg-steel-800"
+                                className="me-1 inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-raised focus-visible:outline-2 focus-visible:outline-focus"
                                 aria-label="Go back"
                             >
                                 <ChevronLeft size={16} />
                             </button>
                         ) : null}
-                        <h2 className="ds-title-md min-w-0 flex-1 break-words text-steel-200">
+                        <h2 id={titleId} className="min-w-0 flex-1 wrap-anywhere text-lg font-semibold">
                             {title}
                         </h2>
                     </div>
                     <button
                         type="button"
                         onClick={onClose}
-                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-black text-black hover:bg-red-500 hover:text-white"
+                        className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-raised focus-visible:outline-2 focus-visible:outline-focus"
                         aria-label="Close modal"
                     >
                         <X size={14} />
@@ -93,7 +97,7 @@ export default function Modal ({
                 <div ref={bodyRef} className={bodyClassName}>
                     {children}
                 </div>
-                {footer ? <div className="border-t border-steel-800 px-4 py-3">{footer}</div> : null}
+                {footer ? <div className="border-t border-line px-4 py-3">{footer}</div> : null}
             </div>
         </div>
     )

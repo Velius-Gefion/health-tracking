@@ -1,14 +1,23 @@
 "use client";
 
 import { useAuth } from "@/src/component/AuthProvider";
+import FilterButtons from "@/src/component/FilterButtons";
+import ReviewAttribution from "@/src/component/ReviewAttribution";
 import SideDrawer from "@/src/component/SideDrawer";
-import Sidebar from "@/src/component/SideBar";
 import StudentRequestDetails from "@/src/component/StudentRequestDetails";
 import { loadStudentOptions, lookupText, type StudentField, type StudentOptions } from "@/src/features/studentOptions";
-import { reviewStudentRequest, watchPendingStudentRequests, type StudentProfileRequest } from "@/src/features/studentProfileRequest";
+import { reviewStudentRequest, watchStudentRequests, type StudentProfileRequest } from "@/src/features/studentProfileRequest";
+import type { StaffActor } from "@/src/features/staffAttribution";
 import { useEffect, useState } from "react";
 
-function StudentRequests({ reviewerId }: { reviewerId: string }) {
+const statusFilters = [
+    { value: "pending", label: "Pending" },
+    { value: "approved", label: "Approved" },
+    { value: "rejected", label: "Declined" },
+] as const;
+
+function StudentRequests({ reviewer }: { reviewer: StaffActor }) {
+    const [status, setStatus] = useState<StudentProfileRequest["status"]>("pending");
     const [requests, setRequests] = useState<StudentProfileRequest[] | null>(null);
     const [options, setOptions] = useState<StudentOptions | null>(null);
     const [selected, setSelected] = useState<StudentProfileRequest | null>(null);
@@ -18,7 +27,7 @@ function StudentRequests({ reviewerId }: { reviewerId: string }) {
     const [reviewError, setReviewError] = useState("");
     const [feedback, setFeedback] = useState("");
 
-    useEffect(() => watchPendingStudentRequests(setRequests, () => setLoadError(true)), []);
+    useEffect(() => watchStudentRequests(status, setRequests, () => setLoadError(true)), [status]);
 
     useEffect(() => {
         let active = true;
@@ -31,11 +40,11 @@ function StudentRequests({ reviewerId }: { reviewerId: string }) {
     }, []);
 
     async function review(decision: "approved" | "rejected") {
-        if (!selected || selected.id === reviewerId || saving) return;
+        if (!selected || selected.status !== "pending" || selected.id === reviewer.uid || saving) return;
         setSaving(true);
         setReviewError("");
         try {
-            await reviewStudentRequest(selected, reviewerId, decision);
+            await reviewStudentRequest(selected, reviewer, decision);
             setSelected(null);
             setFeedback(decision === "approved" ? "Request approved. The student profile was updated." : "Request declined.");
         } catch {
@@ -49,26 +58,35 @@ function StudentRequests({ reviewerId }: { reviewerId: string }) {
     const hasUnavailableOptions = options && selected && Object.entries(selected.changes).some(([field, value]) =>
         value !== null && !options[field as StudentField].some(({ id }) => id === value),
     );
-    const canReview = selected && selected.id !== reviewerId && stillPending && !loadError && !saving;
+    const isPending = selected?.status === "pending";
+    const canReview = isPending && selected.id !== reviewer.uid && stillPending && !loadError && !saving;
 
     return (
         <>
-            {feedback && <p role="status" className="text-sm text-teal-800">{feedback}</p>}
-            {loadError ? <p role="alert" className="text-sm text-red-700">Unable to load student requests.</p>
-                : !requests ? <p role="status" className="text-sm text-slate-600">Loading requests…</p>
-                : requests.length === 0 ? <p className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">No student requests are pending.</p>
+            <FilterButtons label="Filter student requests by status" options={statusFilters} value={status} onChange={(next) => {
+                if (next === status) return;
+                setRequests(null);
+                setLoadError(false);
+                setFeedback("");
+                setStatus(next);
+            }} />
+            {feedback && <p role="status" className="text-sm text-success-ink">{feedback}</p>}
+            {loadError ? <p role="alert" className="text-sm text-danger-ink">Unable to load student requests.</p>
+                : !requests ? <p role="status" className="text-sm text-muted">Loading requests…</p>
+                : requests.length === 0 ? <p className="rounded-xl border border-line bg-surface p-5 text-sm text-muted">No requests match this status.</p>
                 : (
-                    <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
+                    <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
                         {requests.map((request) => (
                             <li key={request.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
                                 <div className="min-w-0">
                                     <p className="wrap-anywhere font-medium">{lookupText(request.name) || request.email}</p>
-                                    {lookupText(request.name) && <p className="wrap-anywhere text-sm text-slate-600">{request.email}</p>}
-                                    {lookupText(request.student_id) && <p className="text-sm text-slate-600">Student number {lookupText(request.student_id)}</p>}
+                                    {lookupText(request.name) && <p className="wrap-anywhere text-sm text-muted">{request.email}</p>}
+                                    {lookupText(request.student_id) && <p className="text-sm text-muted">Student number {lookupText(request.student_id)}</p>}
+                                    {request.status !== "pending" && <ReviewAttribution label={request.status === "approved" ? "Approved" : "Declined"} uid={request.reviewed_by} time={request.reviewed_on} />}
                                 </div>
-                                <button type="button" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-sky-800 hover:bg-sky-50"
+                                <button type="button" className="rounded-lg border border-edge px-3 py-2 text-sm font-medium text-info-ink hover:bg-info"
                                     aria-haspopup="dialog" onClick={() => { setSelected(request); setFeedback(""); setReviewError(""); }}>
-                                    Review request
+                                    {request.status === "pending" ? "Review request" : "View request"}
                                 </button>
                             </li>
                         ))}
@@ -76,34 +94,35 @@ function StudentRequests({ reviewerId }: { reviewerId: string }) {
                 )}
             {selected && (
                 <SideDrawer
-                    title="Review student details"
+                    title={isPending ? "Review student details" : "View student request"}
                     onClose={() => setSelected(null)}
                     closeLabel="Close"
                     dismissible={!saving}
-                    feedback={reviewError && <p role="alert" className="mb-3 text-red-700">{reviewError}</p>}
-                    actions={
+                    feedback={reviewError && <p role="alert" className="mb-3 text-danger-ink">{reviewError}</p>}
+                    actions={isPending && (
                         <>
                             <button type="button" disabled={!canReview} onClick={() => void review("rejected")}
-                                className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50">Decline</button>
+                                className="rounded-lg border border-edge bg-surface px-3 py-2 font-medium text-muted hover:bg-raised disabled:opacity-50">Decline</button>
                             <button type="button" disabled={!canReview || !options || Boolean(hasUnavailableOptions)} onClick={() => void review("approved")}
-                                className="rounded-lg bg-sky-800 px-3 py-2 font-medium text-white hover:bg-sky-900 disabled:opacity-50">
+                                className="rounded-lg bg-primary px-3 py-2 font-medium text-white hover:bg-primary-hover disabled:opacity-50">
                                 {saving ? "Saving…" : "Approve"}
                             </button>
                         </>
-                    }
+                    )}
                 >
                     <div className="space-y-4 p-5 sm:p-6">
                         <div>
                             <p className="wrap-anywhere font-semibold">{lookupText(selected.name) || selected.email}</p>
-                            {lookupText(selected.name) && <p className="wrap-anywhere text-slate-600">{selected.email}</p>}
-                            {lookupText(selected.student_id) && <p className="text-slate-600">Student number {lookupText(selected.student_id)}</p>}
+                            {lookupText(selected.name) && <p className="wrap-anywhere text-muted">{selected.email}</p>}
+                            {lookupText(selected.student_id) && <p className="text-muted">Student number {lookupText(selected.student_id)}</p>}
+                            {!isPending && <ReviewAttribution label={selected.status === "approved" ? "Approved" : "Declined"} uid={selected.reviewed_by} time={selected.reviewed_on} />}
                         </div>
                         {options ? <StudentRequestDetails changes={selected.changes} options={options} />
-                            : optionError ? <p role="alert" className="text-red-700">Unable to load student options.</p>
-                            : <p role="status" className="text-slate-600">Loading requested changes…</p>}
-                        {hasUnavailableOptions && <p role="alert" className="text-red-700">A requested option is no longer available. Decline the request so the student can select a current option.</p>}
-                        {selected.id === reviewerId && <p className="text-slate-600">Another manager or admin must review your request.</p>}
-                        {!stillPending && <p role="status" className="text-slate-600">This request is no longer pending.</p>}
+                            : optionError ? <p role="alert" className="text-danger-ink">Unable to load student options.</p>
+                            : <p role="status" className="text-muted">Loading requested changes…</p>}
+                        {isPending && hasUnavailableOptions && <p role="alert" className="text-danger-ink">A requested option is no longer available. Decline the request so the student can select a current option.</p>}
+                        {isPending && selected.id === reviewer.uid && <p className="text-muted">Another manager or admin must review your request.</p>}
+                        {isPending && !stillPending && <p role="status" className="text-muted">This request is no longer pending.</p>}
                     </div>
                 </SideDrawer>
             )}
@@ -114,12 +133,11 @@ function StudentRequests({ reviewerId }: { reviewerId: string }) {
 export default function StudentRequestsPage() {
     const { user } = useAuth();
     return (
-        <div className="flex min-h-screen">
-            <Sidebar />
-            <main className="min-w-0 flex-1 space-y-4 p-4">
-                <h1 className="text-2xl font-semibold">Student requests</h1>
-                {user && <StudentRequests key={user.uid} reviewerId={user.uid} />}
+        <>
+            <main className="console-page space-y-6">
+                <h1 className="console-heading">Student requests</h1>
+                {user && <StudentRequests key={user.uid} reviewer={user} />}
             </main>
-        </div>
+        </>
     );
 }

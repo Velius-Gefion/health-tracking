@@ -5,7 +5,6 @@ import FilterButtons from "@/src/component/FilterButtons";
 import RolePicker from "@/src/component/RolePicker";
 import SearchField from "@/src/component/SearchField";
 import SideDrawer from "@/src/component/SideDrawer";
-import Sidebar from "@/src/component/SideBar";
 import { db } from "@/src/config/firebase";
 import { banErrorMessage, banUser } from "@/src/features/userAdmin";
 import { getUserRole, getUserRoleId, listUserRoles, updateUserRole, type UserRole } from "@/src/features/userRole";
@@ -113,7 +112,7 @@ function UserDetails({ profile, roles, roleLoadFailed, canBan, onClose, onRoleSa
             onSubmit={saveRole}
             closeLabel="Close"
             feedback={feedback && (
-                <p role={feedback.error ? "alert" : "status"} className={feedback.error ? "mb-3 text-red-700" : "mb-3 text-teal-800"}>
+                <p role={feedback.error ? "alert" : "status"} className={feedback.error ? "mb-3 text-danger-ink" : "mb-3 text-success-ink"}>
                     {feedback.text}
                 </p>
             )}
@@ -121,22 +120,22 @@ function UserDetails({ profile, roles, roleLoadFailed, canBan, onClose, onRoleSa
                 <button
                     type="submit"
                     disabled={!canSave}
-                    className="rounded-lg bg-sky-800 px-4 py-2 font-medium text-white hover:bg-sky-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-800 disabled:opacity-50"
+                    className="rounded-lg bg-primary px-4 py-2 font-medium text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-50"
                 >
                     {saving ? "Saving…" : "Save role"}
                 </button>
             )}
         >
             <div className="space-y-5 p-5 sm:p-6">
-                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <div className="rounded-2xl border border-line bg-subtle p-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <h3 className="font-semibold">Role</h3>
                         {roleLoadFailed ? (
-                            <p role="alert" className="text-red-700">Couldn’t load roles. Reopen the panel to try again.</p>
+                            <p role="alert" className="text-danger-ink">Couldn’t load roles. Reopen the panel to try again.</p>
                         ) : roles === null ? (
-                            <p role="status" className="text-slate-600">Loading roles…</p>
+                            <p role="status" className="text-muted">Loading roles…</p>
                         ) : roles.length === 0 ? (
-                            <p role="status" className="text-slate-600">No roles are available.</p>
+                            <p role="status" className="text-muted">No roles are available.</p>
                         ) : (
                             <RolePicker
                                 label="Change role"
@@ -147,31 +146,31 @@ function UserDetails({ profile, roles, roleLoadFailed, canBan, onClose, onRoleSa
                             />
                         )}
                     </div>
-                    <p className="mt-2 text-slate-600">Current role: {profile.role || "—"}</p>
+                    <p className="mt-2 text-muted">Current role: {profile.role || "—"}</p>
                 </div>
 
-                <dl className="divide-y divide-slate-200 rounded-xl border border-slate-200">
+                <dl className="divide-y divide-line rounded-xl border border-line">
                     {details.map(({ label, value }) => (
                         <div key={label} className="grid gap-1 px-4 py-3 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-4">
-                            <dt className="text-slate-600">{label}</dt>
+                            <dt className="text-muted">{label}</dt>
                             <dd className="wrap-anywhere font-medium">{value}</dd>
                         </div>
                     ))}
                 </dl>
                 {canBan && !profile.isBanned && (
-                    <div className="space-y-3 rounded-xl border border-red-200 bg-red-50 p-4">
+                    <div className="space-y-3 rounded-xl border border-danger-line bg-danger p-4">
                         {confirmBan ? (
                             <>
-                                <p className="text-red-900">Ban {profile.name || profile.email || "this user"} from the portal?</p>
+                                <p className="text-danger-ink">Ban {profile.name || profile.email || "this user"} from the portal?</p>
                                 <div className="flex flex-wrap gap-2">
                                     <button type="button" disabled={banning || saving} onClick={confirmUserBan} className="rounded-lg bg-red-700 px-3 py-2 font-medium text-white hover:bg-red-800 disabled:opacity-50">
                                         {banning ? "Banning…" : "Confirm ban"}
                                     </button>
-                                    <button type="button" disabled={banning} onClick={() => setConfirmBan(false)} className="rounded-lg border border-red-200 bg-white px-3 py-2 font-medium text-red-800 disabled:opacity-50">Cancel</button>
+                                    <button type="button" disabled={banning} onClick={() => setConfirmBan(false)} className="rounded-lg border border-danger-line bg-surface px-3 py-2 font-medium text-danger-ink disabled:opacity-50">Cancel</button>
                                 </div>
                             </>
                         ) : (
-                            <button type="button" disabled={saving} onClick={() => setConfirmBan(true)} className="rounded-lg border border-red-300 bg-white px-3 py-2 font-medium text-red-800 hover:bg-red-100 disabled:opacity-50">Ban user</button>
+                            <button type="button" disabled={saving} onClick={() => setConfirmBan(true)} className="rounded-lg border border-danger-line bg-surface px-3 py-2 font-medium text-danger-ink hover:bg-danger disabled:opacity-50">Ban user</button>
                         )}
                     </div>
                 )}
@@ -285,15 +284,15 @@ function UserList({ currentUserId }: { currentUserId: string }) {
 
     return (
         <div className="space-y-4">
-            {error && <p role="alert" className="text-sm text-red-700">Couldn’t refresh the user list.</p>}
+            {error && <p role="alert" className="text-sm text-danger-ink">Couldn’t refresh the user list.</p>}
             <div className="flex flex-wrap items-center gap-3">
                 <SearchField label="Search users by name or email" placeholder="Search name or email" value={search} onChange={setSearch} />
                 <FilterButtons label="Filter users by role" options={roleFilters} value={roleFilter} onChange={setRoleFilter} />
-                <button type="button" onClick={() => { setInviteOpen(true); retryRoleOptions(); }} className="rounded-lg bg-sky-800 px-4 py-2 text-sm font-medium text-white hover:bg-sky-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-800 sm:ml-auto">New user</button>
+                <button type="button" onClick={() => { setInviteOpen(true); retryRoleOptions(); }} className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:ml-auto">New user</button>
             </div>
-            <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white">
+            <div className="overflow-x-auto rounded-lg border border-line bg-surface">
                 <table aria-label="User profiles" className="w-full text-left text-sm">
-                    <thead className="bg-gray-50">
+                    <thead className="bg-subtle">
                         <tr>
                             <th scope="col" className="px-4 py-3">Name</th>
                             <th scope="col" className="px-4 py-3">Email</th>
@@ -302,11 +301,11 @@ function UserList({ currentUserId }: { currentUserId: string }) {
                             <th scope="col" className="px-4 py-3">Last signed in</th>
                         </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-200">
+                    <tbody className="divide-y divide-line">
                         {filteredProfiles.map((profile) => (
                             <tr
                                 key={profile.id}
-                                className="cursor-pointer hover:bg-slate-50 focus-within:bg-slate-50"
+                                className="cursor-pointer hover:bg-subtle focus-within:bg-subtle"
                                 onClick={(event) => {
                                     event.currentTarget.querySelector("button")?.focus();
                                     openProfile(profile.id);
@@ -325,7 +324,7 @@ function UserList({ currentUserId }: { currentUserId: string }) {
                                 </td>
                                 <td className="px-4 py-3">{profile.email || "—"}</td>
                                 <td className="px-4 py-3">{profile.role || "—"}</td>
-                                <td className={`px-4 py-3 ${profile.isBanned ? "font-medium text-red-700" : ""}`}>{profile.status || "—"}</td>
+                                <td className={`px-4 py-3 ${profile.isBanned ? "font-medium text-danger-ink" : ""}`}>{profile.status || "—"}</td>
                                 <td className="whitespace-nowrap px-4 py-3">
                                     <LastSignedIn date={profile.lastSignedIn} />
                                 </td>
@@ -333,7 +332,7 @@ function UserList({ currentUserId }: { currentUserId: string }) {
                         ))}
                         {filteredProfiles.length === 0 && (
                             <tr>
-                                <td colSpan={5} className="px-4 py-6 text-center text-slate-600">
+                                <td colSpan={5} className="px-4 py-6 text-center text-muted">
                                     <span role="status">
                                         {profiles.length === 0 ? "No users found." : "No users match your search or filter."}
                                     </span>
@@ -380,13 +379,12 @@ export default function Users() {
     const { user } = useAuth();
 
     return (
-        <div className="flex flex-row min-h-screen">
-            <Sidebar />
-            <main className="min-w-0 flex-1 p-4">
-                <h1 className="text-2xl font-semibold">Users</h1>
-                {/* <p className="mb-4 mt-1 text-sm text-gray-600">Signed in as {user?.email}</p> */}
+        <>
+            <main className="console-page space-y-6">
+                <h1 className="console-heading">Users</h1>
+                {/* <p className="mb-4 mt-1 text-sm text-muted">Signed in as {user?.email}</p> */}
                 {user && <UserList key={user.uid} currentUserId={user.uid} />}
             </main>
-        </div>
+        </>
     );
 }

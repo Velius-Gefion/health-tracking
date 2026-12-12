@@ -16,9 +16,9 @@ const personalFields = [
     { key: "student_id", label: "Student number", maxLength: 40, autoComplete: "off" },
 ] as const;
 
-const inputClass = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-950 focus-visible:outline-2 focus-visible:outline-sky-700 disabled:bg-slate-100";
-const buttonClass = "rounded-lg bg-sky-800 px-4 py-2 font-medium text-white hover:bg-sky-900 disabled:opacity-50";
-const sectionClass = "space-y-4 rounded-xl border border-slate-200 bg-white p-5 sm:p-6";
+const inputClass = "portal-field";
+const buttonClass = "portal-button";
+const sectionClass = "portal-panel space-y-4";
 const clearSelection = "__clear__";
 
 type PersonalDraft = Partial<Record<(typeof personalFields)[number]["key"], string>>;
@@ -26,7 +26,7 @@ type Feedback = { message: string; error?: boolean };
 
 function FormFeedback({ feedback }: { feedback: Feedback | null }) {
     if (!feedback) return null;
-    return <p role={feedback.error ? "alert" : "status"} className={feedback.error ? "text-sm text-red-700" : "text-sm text-teal-800"}>{feedback.message}</p>;
+    return <p role={feedback.error ? "alert" : "status"} className={feedback.error ? "text-sm text-danger-ink" : "text-sm text-success-ink"}>{feedback.message}</p>;
 }
 
 function AccountDetails({ uid, email }: { uid: string; email: string }) {
@@ -59,8 +59,8 @@ function AccountDetails({ uid, email }: { uid: string; email: string }) {
         return () => { active = false; };
     }, []);
 
-    if (profileError) return <p role="alert" className="text-red-700">{profileError}</p>;
-    if (!profile) return <p role="status" className="text-slate-600">Loading your account…</p>;
+    if (profileError) return <p role="alert" className="text-danger-ink">{profileError}</p>;
+    if (!profile) return <p role="status" className="text-muted">Loading your account…</p>;
 
     const personalValues = {
         name: lookupText(profile.name) ?? "",
@@ -116,7 +116,7 @@ function AccountDetails({ uid, email }: { uid: string; email: string }) {
             <form className={sectionClass} onSubmit={savePersonalDetails}>
                 <h2 className="text-lg font-semibold">Personal details</h2>
                 <dl className="text-sm">
-                    <dt className="font-medium text-slate-600">Sign-in email</dt>
+                    <dt className="font-medium text-muted">Sign-in email</dt>
                     <dd className="wrap-anywhere">{email || "—"}</dd>
                 </dl>
                 <fieldset disabled={saving} className="grid gap-4 sm:grid-cols-2">
@@ -135,10 +135,10 @@ function AccountDetails({ uid, email }: { uid: string; email: string }) {
             <form className={sectionClass} onSubmit={requestStudentDetails}>
                 <div>
                     <h2 className="text-lg font-semibold">Student details</h2>
-                    <p className="mt-1 text-sm text-slate-600">Changes to your category, year level, or strand require approval from a manager or admin.</p>
+                    <p className="mt-1 text-sm text-muted">Changes to your category, year level, or strand require approval from a manager or admin.</p>
                 </div>
                 {request && (
-                    <p role="status" className="rounded-lg bg-slate-100 px-4 py-3 text-sm text-slate-800">
+                    <p role="status" className="rounded-lg bg-raised px-4 py-3 text-sm text-ink">
                         {pending ? "Your request is pending review." : request.status === "approved" ? "Your latest request was approved." : "Your latest request was declined. You can submit another request."}
                     </p>
                 )}
@@ -153,7 +153,7 @@ function AccountDetails({ uid, email }: { uid: string; email: string }) {
                         return (
                             <label key={field} className="grid content-start gap-1 text-sm font-medium">
                                 {label}
-                                <span className="wrap-anywhere font-normal text-slate-600">Current value {currentLabel ?? "—"}</span>
+                                <span className="wrap-anywhere font-normal text-muted">Current value {currentLabel ?? "—"}</span>
                                 <select className={inputClass} value={value === null ? clearSelection : value ?? ""} onChange={(event) => {
                                     const next = event.target.value;
                                     setChanges((previous) => {
@@ -173,8 +173,8 @@ function AccountDetails({ uid, email }: { uid: string; email: string }) {
                     })}
                 </fieldset>
                 {pending && options && <StudentRequestDetails changes={request.changes} options={options} />}
-                {studentError ? <p role="alert" className="text-sm text-red-700">{studentError}</p>
-                    : (!options || request === undefined) && <p role="status" className="text-sm text-slate-600">Loading student details…</p>}
+                {studentError ? <p role="alert" className="text-sm text-danger-ink">{studentError}</p>
+                    : (!options || request === undefined) && <p role="status" className="text-sm text-muted">Loading student details…</p>}
                 <FormFeedback feedback={requestFeedback} />
                 {!pending && <button type="submit" className={buttonClass} disabled={submitting || !options || request === undefined || Boolean(studentError) || !Object.keys(changes).length}>{submitting ? "Submitting…" : "Submit for approval"}</button>}
             </form>
@@ -182,14 +182,19 @@ function AccountDetails({ uid, email }: { uid: string; email: string }) {
     );
 }
 
-export default function AccountView() {
+export default function AccountView({ consoleView = false }: { consoleView?: boolean }) {
     const { user } = useAuth();
     return (
         <>
-            <NavBar />
-            <main className="mx-auto grid max-w-3xl gap-5 p-4 text-slate-950 sm:p-6">
-                <h1 className="text-2xl font-semibold">Account</h1>
-                {user && <AccountDetails key={user.uid} uid={user.uid} email={user.email ?? ""} />}
+            {!consoleView && <NavBar />}
+            <main className={consoleView ? "console-page" : "portal-container py-8 sm:py-12"}>
+                <div className="grid max-w-3xl gap-5">
+                    <header>
+                        <h1 className={consoleView ? "console-heading" : "portal-heading"}>Account</h1>
+                        {!consoleView && <p className="mt-2 text-sm text-muted sm:text-base">Update your personal details or request changes to your student information.</p>}
+                    </header>
+                    {user && <AccountDetails key={user.uid} uid={user.uid} email={user.email ?? ""} />}
+                </div>
             </main>
         </>
     );

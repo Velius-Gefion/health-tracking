@@ -8,12 +8,19 @@ export default function YourAppeals() {
     const { user } = useAuth();
 
     return (
-        <div className="min-h-dvh bg-teal-50/60 text-slate-950">
+        <>
             <NavBar />
-            <main className="mx-auto max-w-3xl space-y-4 px-5 py-10">
-                <h1 className="text-2xl font-semibold">Your appeals</h1>
-                {user && <AppealList key={user.uid} userId={user.uid} />}
+            <main className="portal-container py-8 sm:py-12">
+                <div className="max-w-3xl space-y-6">
+                    <header>
+                        <h1 className="portal-heading">Your appeals</h1>
+                        <p className="mt-2 text-sm text-muted sm:text-base">Check the status of your appeals and read replies.</p>
+                    </header>
+                    <section aria-label="Appeal history" className="portal-panel bg-subtle">
+                        {user && <AppealList key={user.uid} userId={user.uid} />}
+                    </section>
+                </div>
             </main>
-        </div>
+        </>
     );
 }

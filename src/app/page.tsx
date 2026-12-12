@@ -4,19 +4,18 @@
 // import InputForm from "../component/InputForm";
 import Image from "next/image";
 import Link from "next/link";
+import { ArrowRight, ClipboardPlus, History } from "lucide-react";
 import logo from "../component/assets/anhs-logo.png";
 import NavBar from "../component/NavBar";
 import { useAuth } from "@/src/component/AuthProvider";
 import AppealForm from "@/src/component/AppealForm";
 import { db } from "@/src/config/firebase";
-import { newestConcernFirst, type Concern } from "@/src/features/concern";
+import { watchUserConcerns, type Concern } from "@/src/features/concern";
 import type { User } from "firebase/auth";
-import { addDoc, collection, onSnapshot, query, where } from "firebase/firestore";
+import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import { type FormEvent, useEffect, useState } from "react";
 import LoadingScreen from "../component/LoadingScreen";
 import ConcernCard from "../component/ConcernCard";
-
-const fieldClassName = "w-full rounded-lg border border-slate-300 px-3 py-2.5 text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-800";
 
 function StudentConcerns({ user }: { user: User }) {
   const [concerns, setConcerns] = useState<Concern[] | null>(null);
@@ -26,14 +25,7 @@ function StudentConcerns({ user }: { user: User }) {
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ error: boolean; text: string } | null>(null);
 
-  useEffect(() => {
-    const studentConcerns = query(collection(db, "concerns"), where("user_id", "==", user.uid));
-    return onSnapshot(studentConcerns, (snapshot) => {
-      const entries = snapshot.docs.map((doc) => ({ ...doc.data(), id: doc.id }) as Concern);
-      entries.sort(newestConcernFirst);
-      setConcerns(entries);
-    }, () => setHistoryError(true));
-  }, [user.uid]);
+  useEffect(() => watchUserConcerns(user.uid, setConcerns, () => setHistoryError(true)), [user.uid]);
 
   async function submitConcern(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,7 +47,7 @@ function StudentConcerns({ user }: { user: User }) {
         status: "pending",
         created_on: new Date().toISOString(),
       };
-      await addDoc(collection(db, "concerns"), concern);
+      await addDoc(collection(db, "concerns"), { ...concern, updated_on: serverTimestamp() });
       setMessage("");
       setFeedback({ error: false, text: "Concern submitted." });
     } catch {
@@ -66,45 +58,53 @@ function StudentConcerns({ user }: { user: User }) {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-teal-50/60 font-sans text-slate-950">
+    <>
       <NavBar />
-      <main className="mx-auto w-full max-w-6xl px-5 py-10 sm:px-8 sm:py-14">
+      <main className="portal-container space-y-6 py-8 sm:space-y-8 sm:py-12">
         {/* <header className="mb-8">
           <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Health concerns</h1>
           <p className="mt-2 wrap-anywhere text-sm text-slate-600">Signed in as {user.displayName ?? user.email ?? "an ANHS user"}</p>
         </header> */}
+        <header>
+          <h1 className="portal-heading">Health concerns</h1>
+          <p className="mt-2 text-sm leading-relaxed text-muted sm:text-base">Submit a concern and check its status or staff replies here.</p>
+        </header>
 
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <section aria-labelledby="new-concern" className="rounded-2xl border border-teal-900/10 bg-white p-5 shadow-sm sm:p-6">
-            <h2 id="new-concern" className="text-lg font-semibold">New concern</h2>
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-7">
+          <section aria-labelledby="new-concern" className="portal-panel">
+            <h2 id="new-concern" className="flex items-center gap-3 text-lg font-semibold">
+              <ClipboardPlus size={20} aria-hidden="true" className="text-info-ink" /> New concern
+            </h2>
             <form method="post" onSubmit={submitConcern} className="mt-5 space-y-4">
               <label className="block space-y-1.5 text-sm font-medium">
-                <span className="block">Student number <span className="font-normal text-slate-600">(optional)</span></span>
-                <input value={studentNumber} onChange={(event) => setStudentNumber(event.target.value)} disabled={submitting} className={fieldClassName} />
+                <span className="block">Student number <span className="font-normal text-muted">(optional)</span></span>
+                <input value={studentNumber} onChange={(event) => setStudentNumber(event.target.value)} disabled={submitting} className="portal-field" />
               </label>
               <label className="block space-y-1.5 text-sm font-medium">
                 <span className="block">Your concern</span>
-                <textarea value={message} onChange={(event) => setMessage(event.target.value)} required disabled={submitting} rows={6} className={`${fieldClassName} block resize-y`} />
+                <textarea value={message} onChange={(event) => setMessage(event.target.value)} required disabled={submitting} rows={6} className="portal-field block resize-y" />
               </label>
               {feedback && (
-                <p role={feedback.error ? "alert" : "status"} className={`text-sm ${feedback.error ? "text-red-700" : "text-teal-800"}`}>
+                <p role={feedback.error ? "alert" : "status"} className={`rounded-xl px-3 py-2 text-sm ${feedback.error ? "bg-danger text-danger-ink" : "bg-success text-success-ink"}`}>
                   {feedback.text}
                 </p>
               )}
-              <button type="submit" disabled={submitting} className="w-full rounded-lg bg-teal-800 px-5 py-3 text-sm font-medium text-white hover:bg-teal-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-800 disabled:opacity-60 sm:w-auto">
+              <button type="submit" disabled={submitting} className="portal-button w-full sm:w-auto">
                 {submitting ? "Submitting…" : "Submit concern"}
               </button>
             </form>
           </section>
 
-          <section aria-labelledby="previous-concerns" className="rounded-2xl border border-teal-900/10 bg-white/60 p-5 sm:p-6">
-            <h2 id="previous-concerns" className="text-lg font-semibold">Previous concerns</h2>
+          <section aria-labelledby="previous-concerns" className="portal-panel bg-subtle">
+            <h2 id="previous-concerns" className="flex items-center gap-3 text-lg font-semibold">
+              <History size={20} aria-hidden="true" className="text-info-ink" /> Previous concerns
+            </h2>
             {historyError ? (
-              <p role="alert" className="mt-4 text-sm text-red-700">Couldn’t load your concerns. Please refresh the page to try again.</p>
+              <p role="alert" className="mt-4 text-sm text-danger-ink">Couldn’t load your concerns. Please refresh the page to try again.</p>
             ) : concerns === null ? (
-              <p role="status" className="mt-4 text-sm text-slate-600">Loading concerns…</p>
+              <p role="status" className="mt-4 text-sm text-muted">Loading concerns…</p>
             ) : concerns.length === 0 ? (
-              <p className="mt-4 rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-600">You haven’t submitted any concerns yet.</p>
+              <p className="mt-4 rounded-xl border border-dashed border-edge bg-surface p-4 text-sm text-muted">You haven’t submitted any concerns yet.</p>
             ) : (
               <ul className="mt-4 space-y-3">
                 {concerns.map((concern) => <li key={concern.id}><ConcernCard concern={concern} /></li>)}
@@ -112,9 +112,8 @@ function StudentConcerns({ user }: { user: User }) {
             )}
           </section>
         </div>
-        <Link href="/appeals" className="mt-6 inline-block text-sm font-medium text-teal-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4">Your appeals</Link>
       </main>
-    </div>
+    </>
   );
 }
 export default function Home() {
@@ -131,42 +130,44 @@ export default function Home() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-teal-50/60 font-sans text-slate-950">
+    <>
       <NavBar />
 
-      <main className="mx-auto flex w-full max-w-6xl flex-1 items-center px-5 py-10 sm:px-8 lg:py-16">
-        <div className="grid w-full items-center gap-10 rounded-3xl border border-teal-900/10 bg-white p-6 shadow-sm sm:p-10 lg:grid-cols-[1.2fr_1fr] lg:gap-12 lg:p-12">
-          <div>
-            <h1 className="max-w-lg text-4xl font-semibold leading-tight tracking-tight sm:text-5xl lg:text-6xl">
+      <main className="portal-container flex flex-1 items-center py-8 sm:py-14">
+        <div className="grid w-full overflow-hidden rounded-3xl border border-line bg-surface shadow-sm md:grid-cols-[1.15fr_0.85fr]">
+          <div className="flex flex-col justify-center p-6 sm:p-10 lg:min-h-[28rem] lg:p-14">
+            <h1 className="max-w-xl text-4xl leading-[1.06] font-semibold tracking-[-0.055em] text-balance sm:text-5xl lg:text-6xl">
               ANHS Health Tracking Portal
             </h1>
-            <p className="mt-5 max-w-sm text-base leading-relaxed text-slate-600 sm:text-lg">
-              The school health portal for ANHS students and staff.
+            <p className="mt-5 max-w-md text-base leading-relaxed text-muted sm:text-lg">
+              Submit a health concern and follow up with school staff in one place.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Link
                 href="/login"
-                className="inline-flex min-h-12 items-center justify-center rounded-lg bg-teal-800 px-6 py-3 font-medium text-white transition-colors hover:bg-teal-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-800"
+                className="portal-button"
               >
-                Log in
+                Log in <ArrowRight size={16} aria-hidden="true" />
               </Link>
               <Link
                 href="/register"
-                className="inline-flex min-h-12 items-center justify-center rounded-lg border border-teal-800/30 px-6 py-3 font-medium text-teal-900 transition-colors hover:bg-teal-50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-800"
+                className="portal-button-secondary"
               >
                 Create an account
               </Link>
             </div>
           </div>
 
-          <div className="hidden aspect-square max-h-96 items-center justify-center rounded-2xl bg-linear-to-br from-teal-800 to-slate-950 p-8 lg:flex">
-            <div className="flex aspect-square w-3/4 max-w-64 items-center justify-center rounded-full border border-white/25 bg-white/10 p-8">
-              <Image src={logo} alt="" sizes="192px" className="h-auto w-full object-contain drop-shadow-lg" />
+          <div className="portal-crest relative hidden min-h-72 place-items-center overflow-hidden md:grid" aria-hidden="true">
+            <div className="absolute size-80 rounded-full border border-white/15" />
+            <div className="absolute size-60 rounded-full border border-white/20 bg-white/5" />
+            <div className="relative grid size-36 place-items-center rounded-full border border-white/80 bg-white p-5 shadow-xl lg:size-40">
+              <Image src={logo} alt="" sizes="120px" className="h-auto w-full object-contain" />
             </div>
           </div>
         </div>
       </main>
 
-    </div>
+    </>
   );
 }

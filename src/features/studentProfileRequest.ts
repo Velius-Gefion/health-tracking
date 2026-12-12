@@ -1,6 +1,7 @@
 import { db } from "@/src/config/firebase";
 import { collection, doc, onSnapshot, query, runTransaction, serverTimestamp, where, type Timestamp } from "firebase/firestore";
 import type { StudentField } from "./studentOptions";
+import { recordStaffIdentity, type StaffActor } from "./staffAttribution";
 
 export type StudentChanges = Partial<Record<StudentField, string | null>>;
 type Decision = "approved" | "rejected";
@@ -13,6 +14,8 @@ export type StudentProfileRequest = {
     changes: StudentChanges;
     status: "pending" | Decision;
     submitted_on: Timestamp;
+    reviewed_by?: string;
+    reviewed_on?: Timestamp | null;
 };
 
 const requestCollection = "studentProfileRequests";
@@ -23,10 +26,10 @@ export function watchOwnStudentRequest(uid: string, onChange: (request: StudentP
     }, onError);
 }
 
-export function watchPendingStudentRequests(onChange: (requests: StudentProfileRequest[]) => void, onError: () => void) {
-    return onSnapshot(query(collection(db, requestCollection), where("status", "==", "pending")), (snapshot) => {
-        const requests = snapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id }) as StudentProfileRequest);
-        requests.sort((a, b) => b.submitted_on.toMillis() - a.submitted_on.toMillis());
+export function watchStudentRequests(status: StudentProfileRequest["status"], onChange: (requests: StudentProfileRequest[]) => void, onError: () => void) {
+    return onSnapshot(query(collection(db, requestCollection), where("status", "==", status)), (snapshot) => {
+        const requests = snapshot.docs.map((entry) => ({ ...entry.data({ serverTimestamps: "estimate" }), id: entry.id }) as StudentProfileRequest);
+        requests.sort((a, b) => (b.reviewed_on ?? b.submitted_on).toMillis() - (a.reviewed_on ?? a.submitted_on).toMillis());
         onChange(requests);
     }, onError);
 }
@@ -51,7 +54,7 @@ export async function submitStudentRequest(uid: string, email: string, changes: 
     });
 }
 
-export async function reviewStudentRequest(request: StudentProfileRequest, reviewerId: string, decision: Decision) {
+export async function reviewStudentRequest(request: StudentProfileRequest, reviewer: StaffActor, decision: Decision) {
     const requestRef = doc(db, requestCollection, request.id);
     await runTransaction(db, async (transaction) => {
         const current = (await transaction.get(requestRef)).data() as Omit<StudentProfileRequest, "id"> | undefined;
@@ -59,9 +62,10 @@ export async function reviewStudentRequest(request: StudentProfileRequest, revie
             throw new Error("This request has changed. Open the latest request to review it.");
         }
 
+        await recordStaffIdentity(transaction, reviewer);
         if (decision === "approved") {
             transaction.update(doc(db, "userProfile", request.id), current.changes);
         }
-        transaction.update(requestRef, { status: decision, reviewed_by: reviewerId, reviewed_on: serverTimestamp() });
+        transaction.update(requestRef, { status: decision, reviewed_by: reviewer.uid, reviewed_on: serverTimestamp() });
     });
 }

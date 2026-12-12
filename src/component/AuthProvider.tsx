@@ -11,12 +11,13 @@ const signedOut = {
     user: null,
     bannedUser: null,
     roleCode: null,
+    profileName: null,
     loading: false,
 };
 
 const initialAuth = { ...signedOut, loading: true };
 
-type AuthState = { user: User | null; bannedUser: User | null; roleCode: string | null; loading: boolean };
+type AuthState = { user: User | null; bannedUser: User | null; roleCode: string | null; profileName: string | null; loading: boolean };
 
 const AuthContext = createContext<AuthState>(initialAuth);
 
@@ -58,7 +59,8 @@ export function AuthProvider({ children }: {children: React.ReactNode }) {
                 } catch (error) {
                     console.error("Unable to load user role", error);
                 }
-                if (current()) setState({ ...signedOut, user, roleCode });
+                const profileName = typeof profile?.name === "string" ? profile.name.trim() || null : null;
+                if (current()) setState({ ...signedOut, user, roleCode, profileName });
             }, (error) => {
                 profileChange++;
                 console.error("Unable to watch account status", error);
@@ -77,7 +79,7 @@ export function AuthProvider({ children }: {children: React.ReactNode }) {
 }
 
 export function useAuth() {
-    const { user, bannedUser, roleCode, loading } = useContext(AuthContext);
+    const { user, bannedUser, roleCode, profileName, loading } = useContext(AuthContext);
     const isAdmin = roleCode === "admin";
-    return { user, bannedUser, loading, isAdmin, canAccessConsole: isAdmin || roleCode === "manager" };
+    return { user, bannedUser, profileName, loading, isAdmin, canAccessConsole: isAdmin || roleCode === "manager" };
 }

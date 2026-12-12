@@ -59,7 +59,7 @@ service cloud.firestore {
             return portalAccess() && roleCode() == 'admin';
         }
 
-        function canReviewStudents() {
+        function canAccessConsole() {
             return portalAccess() && roleCode() in ['admin', 'manager'];
         }
 
@@ -120,13 +120,31 @@ service cloud.firestore {
                     && changed().hasOnly(['name', 'phone', 'student_id', 'last_signed_in'])
                     && validProfileText('name', 120) && validProfileText('phone', 32) && validProfileText('student_id', 40)
                     && (!changed().hasAny(['last_signed_in']) || request.resource.data.last_signed_in is string))
-                || (canReviewStudents() && uid != request.auth.uid
+                || (canAccessConsole() && uid != request.auth.uid
                     && changed().hasOnly(studentFields()) && studentApproval());
         }
 
         match /{catalog}/{id} {
             allow read: if signedIn() && catalog in ['userRole', 'userStatus'];
             allow read: if catalog in ['studentCategory', 'studentYearLevel', 'studentStrand'] && portalAccess();
+        }
+
+        function recordedStaff(uid) {
+            return uid == request.auth.uid && existsAfter(optionPath('staffDirectory', uid));
+        }
+
+        match /staffDirectory/{uid} {
+            function staffName() {
+                let profileName = get(ownProfile()).data.get('name', null);
+                let email = request.auth.token.get('email', null);
+                return profileName is string && profileName.trim().size() > 0
+                    ? profileName.trim()
+                    : email is string && email.size() > 0 ? email : 'Staff member';
+            }
+
+            allow get: if canAccessConsole();
+            allow create, update: if canAccessConsole() && request.auth.uid == uid
+                && request.resource.data.keys().hasOnly(['name']) && request.resource.data.name == staffName();
         }
 
         match /studentProfileRequests/{uid} {
@@ -156,26 +174,63 @@ service cloud.firestore {
                 let entry = request.resource.data;
                 return resource.data.status == 'pending'
                     && entry.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewed_by', 'reviewed_on'])
-                    && entry.reviewed_by == request.auth.uid && entry.reviewed_on == request.time
+                    && recordedStaff(entry.reviewed_by) && entry.reviewed_on == request.time
                     && (entry.status == 'rejected' || (entry.status == 'approved' && validStudentChanges(entry.changes)
                         && matchesStudentChanges(getAfter(optionPath('userProfile', uid)).data, entry.changes)));
             }
 
-            allow get: if (portalAccess() && request.auth.uid == uid) || canReviewStudents();
-            allow list: if canReviewStudents() && resource.data.status == 'pending';
+            allow get: if (portalAccess() && request.auth.uid == uid) || canAccessConsole();
+            allow list: if canAccessConsole();
             allow create: if portalAccess() && request.auth.uid == uid && validSubmission();
             allow update: if (portalAccess() && request.auth.uid == uid && resource.data.status in ['approved', 'rejected'] && validSubmission())
-                || (canReviewStudents() && request.auth.uid != uid && validReview());
+                || (canAccessConsole() && request.auth.uid != uid && validReview());
         }
 
         match /concerns/{id} {
-            allow read: if portalAccess() && (roleCode() in ['admin', 'manager'] || resource.data.user_id == request.auth.uid);
+            function canReadConcern(concern) {
+                return portalAccess() && (roleCode() in ['admin', 'manager'] || concern.user_id == request.auth.uid);
+            }
+
+            function newReply(replyId) {
+                let ref = /databases/$(database)/documents/concerns/$(id)/replies/$(replyId);
+                return !exists(ref) && getAfter(ref).data.created_on == request.time;
+            }
+
+            function validConcernUpdate() {
+                let affected = request.resource.data.diff(resource.data).affectedKeys();
+                let next = request.resource.data;
+                return affected.hasOnly(['status', 'updated_on', 'last_reply_id'])
+                    && affected.hasAny(['status', 'last_reply_id'])
+                    && next.updated_on == request.time
+                    && (!affected.hasAny(['status']) || next.status in ['pending', 'reviewing', 'completed', 'cancelled'])
+                    && (!affected.hasAny(['last_reply_id']) || (next.last_reply_id is string
+                        && next.last_reply_id.size() > 0 && !next.last_reply_id.matches('.*[/].*')
+                        && newReply(next.last_reply_id)));
+            }
+
+            allow read: if canReadConcern(resource.data);
             allow create: if portalAccess()
-                && request.resource.data.keys().hasOnly(['user_id', 'student_id', 'message', 'status', 'created_on'])
+                && request.resource.data.keys().hasOnly(['user_id', 'student_id', 'message', 'status', 'created_on', 'updated_on'])
                 && request.resource.data.user_id == request.auth.uid
                 && request.resource.data.status == 'pending'
                 && request.resource.data.message is string && request.resource.data.message.size() > 0
-                && request.resource.data.created_on is string;
+                && request.resource.data.created_on is string
+                && (!request.resource.data.keys().hasAny(['updated_on']) || request.resource.data.updated_on == request.time);
+            allow update: if canAccessConsole() && validConcernUpdate();
+
+            match /replies/{replyId} {
+                function linksToNewReply() {
+                    let concern = getAfter(optionPath('concerns', id)).data;
+                    return concern.updated_on == request.time && concern.last_reply_id == replyId;
+                }
+
+                allow read: if canReadConcern(get(optionPath('concerns', id)).data);
+                allow create: if canAccessConsole() && linksToNewReply()
+                    && request.resource.data.keys().hasOnly(['message', 'created_on', 'author_id'])
+                    && recordedStaff(request.resource.data.author_id)
+                    && request.resource.data.message is string && request.resource.data.message.trim().size() > 0
+                    && request.resource.data.message.size() <= 2000 && request.resource.data.created_on == request.time;
+            }
         }
 
         match /appeal/{id} {
@@ -207,11 +262,35 @@ service cloud.firestore {
                 && request.resource.data.created_on is string
                 && request.resource.data.message is string
                 && request.resource.data.message.size() > 0 && request.resource.data.message.size() <= 2000;
-            allow update: if isAdmin() && validOwner() && changed().hasOnly(['user_id', 'reply', 'replied_on', 'status'])
-                && (!changed().hasAny(['reply', 'replied_on'])
-                    || (request.resource.data.reply is string && request.resource.data.reply.size() > 0
-                        && request.resource.data.reply.size() <= 2000 && request.resource.data.replied_on is string))
-                && (!changed().hasAny(['status']) || (request.resource.data.status == 'accepted' && activeAfterReview()));
+            allow update: if isAdmin() && resource.data.get('status', null) != 'accepted' && validOwner()
+                && (changed().hasOnly(['user_id']) || (changed().hasOnly(['user_id', 'status', 'reviewed_by', 'reviewed_on'])
+                    && request.resource.data.status == 'accepted' && recordedStaff(request.resource.data.reviewed_by)
+                    && request.resource.data.reviewed_on == request.time && activeAfterReview()));
+
+            match /replies/{replyId} {
+                function ownsAppeal() {
+                    return signedIn() && get(optionPath('appeal', id)).data.get('user_id', null) == request.auth.uid;
+                }
+
+                function validReply() {
+                    let reply = request.resource.data;
+                    return reply.keys().hasOnly(['author', 'message', 'created_on', 'author_id'])
+                        && reply.message is string && reply.message.trim().size() > 0 && reply.message.size() <= 2000
+                        && reply.created_on == request.time;
+                }
+
+                function appealAllowsReplies() {
+                    let appeal = getAfter(optionPath('appeal', id)).data;
+                    return appeal.get('status', null) != 'accepted' && appeal.get('user_id', null) is string;
+                }
+
+                allow read: if isAdmin() || ownsAppeal();
+                allow create: if validReply() && appealAllowsReplies() && (
+                    (request.resource.data.author == 'admin' && isAdmin() && recordedStaff(request.resource.data.author_id))
+                    || (request.resource.data.author == 'appellant' && ownsAppeal()
+                        && !request.resource.data.keys().hasAny(['author_id']) && exists(ownProfile()) && profileBanned())
+                );
+            }
         }
     }
 }
