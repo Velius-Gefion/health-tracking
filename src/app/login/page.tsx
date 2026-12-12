@@ -2,9 +2,10 @@
 
 import { auth, db } from "../../config/firebase";
 import NavBar from "@/src/component/NavBar";
+import { isUserBanned } from "@/src/features/userStatus";
 import { FirebaseError } from "firebase/app";
 import { sendPasswordResetEmail, signInWithEmailAndPassword, signOut } from "firebase/auth";
-import { doc, runTransaction } from "firebase/firestore";
+import { doc, getDocFromServer, runTransaction } from "firebase/firestore";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useRef, useState } from "react";
@@ -42,10 +43,23 @@ export default function Login() {
             }
 
             const { user } = await signInWithEmailAndPassword(auth, email.trim(), password);
+            const profileRef = doc(db, "userProfile", user.uid);
+            let banned;
+            try {
+                const profile = await getDocFromServer(profileRef);
+                banned = await isUserBanned(profile.data());
+            } catch (error) {
+                if (auth.currentUser?.uid === user.uid) await signOut(auth);
+                throw error;
+            }
+            if (banned) {
+                router.replace("/");
+                return;
+            }
+
             const lastSignInTime = user.metadata.lastSignInTime;
 
             if (lastSignInTime) {
-                const profileRef = doc(db, "userProfile", user.uid);
                 await runTransaction(db, async (transaction) => {
                     const profile = await transaction.get(profileRef);
                     if (!profile.exists()) return;
@@ -74,6 +88,9 @@ export default function Login() {
                     break;
                 case "auth/invalid-email":
                     text = "Enter a valid email address.";
+                    break;
+                case "auth/user-disabled":
+                    text = "This account is disabled. Contact the school for help.";
                     break;
                 case "auth/too-many-requests":
                     text = "Too many attempts. Please wait a few minutes and try again.";
@@ -151,24 +168,4 @@ export default function Login() {
             </main>
         </div>
     );
-}
-
-
-export const Logout = () => {
-    const router = useRouter();   
-    
-    const logout = async () => {
-        try {
-            await signOut(auth);
-            router.replace("/");
-        } catch (errr) {
-            console.error(errr);
-        }
-    }
-
-    return (
-        <a onClick={logout}>
-            Logout
-        </a>
-    )
 }

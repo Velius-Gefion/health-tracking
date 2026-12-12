@@ -4,20 +4,20 @@ import Image from "next/image"
 import Link from "next/link"
 import logo from "@/src/component/assets/anhs-logo.png"
 import { useAuth } from "./AuthProvider";
-import { Logout } from "../app/login/page";
+import LogoutButton from "./LogoutButton";
 import { usePathname } from "next/navigation";
 
 export default function NavBar () {
-    const { user, isAdmin } = useAuth();
+    const { user, isAdmin, canAccessConsole } = useAuth();
 
     return (
         <div>
-            {user ? <LoggedInNavBar admin={isAdmin} /> : <LoggedOutNavBar/>}
+            {user ? <LoggedInNavBar admin={isAdmin} canAccessConsole={canAccessConsole} /> : <LoggedOutNavBar/>}
         </div>
     )
 }
 
-function LoggedInNavBar({ admin }: { admin: boolean }) {
+function LoggedInNavBar({ admin, canAccessConsole }: { admin: boolean; canAccessConsole: boolean }) {
     const pathname = usePathname();
     const inConsole = pathname.startsWith("/console");
 
@@ -33,7 +33,7 @@ function LoggedInNavBar({ admin }: { admin: boolean }) {
             </Link>
 
             <div className="flex gap-3">
-                {admin && (
+                {canAccessConsole && (
                     <Link href={inConsole ? "/" : "/console"}>
                         <p className="text-black">{inConsole ? "Student view" : "Console"}</p>
                     </Link>
@@ -41,7 +41,7 @@ function LoggedInNavBar({ admin }: { admin: boolean }) {
                 <Link href={admin && inConsole ? "/console/account" : '/account'}>
                     <p className="text-black">Account</p>
                 </Link>
-                <Logout/>
+                <LogoutButton />
             </div>
         </div>
     )

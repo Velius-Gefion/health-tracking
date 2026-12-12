@@ -1,0 +1,217 @@
+rules_version = '2';
+service cloud.firestore {
+    match /databases/{database}/documents {
+        function signedIn() {
+            return request.auth != null;
+        }
+
+        function ownProfile() {
+            return /databases/$(database)/documents/userProfile/$(request.auth.uid);
+        }
+
+        function optionPath(collection, id) {
+            return /databases/$(database)/documents/$(collection)/$(id);
+        }
+
+        function optionDataAt(ref) {
+            return exists(ref) ? get(ref).data : {};
+        }
+
+        function optionData(collection, value) {
+            return value is string && value.size() > 0 && !value.matches('.*[/].*')
+                ? optionDataAt(optionPath(collection, value))
+                : value is path && value == optionPath(collection, value[4]) ? optionDataAt(value) : {};
+        }
+
+        function optionCode(collection, value) {
+            return optionData(collection, value).get('code', '');
+        }
+
+        function normalizedStatus(value) {
+            return value is string ? value.trim().lower() : '';
+        }
+
+        function activeStatus(value) {
+            let status = optionData('userStatus', value);
+            let code = normalizedStatus(status.get('code', ''));
+            return value != 'banned' && (code == 'active'
+                || (!(code in ['banned', 'inactive']) && normalizedStatus(status.get('name', '')) == 'active'));
+        }
+
+        function bannedStatus(value) {
+            return value == 'banned' || optionCode('userStatus', value) == 'banned';
+        }
+
+        function portalAccess() {
+            return signedIn() && exists(ownProfile()) && !profileBanned();
+        }
+
+        function profileBanned() {
+            let profile = get(ownProfile()).data;
+            return bannedStatus(profile.get('status', null)) || bannedStatus(profile.get('status_id', null));
+        }
+
+        function roleCode() {
+            return optionCode('userRole', get(ownProfile()).data.get('role_id', null));
+        }
+
+        function isAdmin() {
+            return portalAccess() && roleCode() == 'admin';
+        }
+
+        function canReviewStudents() {
+            return portalAccess() && roleCode() in ['admin', 'manager'];
+        }
+
+        function studentFields() {
+            return ['student_category_id', 'student_year_level_id', 'student_strand_id'];
+        }
+
+        function matchesStudentChanges(profile, changes) {
+            return profile.get('student_category_id', null) == changes.get('student_category_id', profile.get('student_category_id', null))
+                && profile.get('student_year_level_id', null) == changes.get('student_year_level_id', profile.get('student_year_level_id', null))
+                && profile.get('student_strand_id', null) == changes.get('student_strand_id', profile.get('student_strand_id', null));
+        }
+
+        match /userProfile/{uid} {
+            function changed() {
+                return request.resource.data.diff(resource.data).affectedKeys();
+            }
+
+            function adminUpdate() {
+                return isAdmin() && changed().hasOnly([
+                    'name', 'student_id', 'student_category_id', 'student_year_level_id', 'student_strand_id',
+                    'role_id', 'status', 'status_id'
+                ])
+                && (uid != request.auth.uid || !changed().hasAny(studentFields()))
+                && (!changed().hasAny(['role_id'])
+                    || optionCode('userRole', request.resource.data.role_id) in ['admin', 'manager', 'user'])
+                && (!changed().hasAny(['status', 'status_id'])
+                    || (uid != request.auth.uid
+                        && (optionCode('userStatus', request.resource.data.status) == 'banned'
+                            || (activeStatus(request.resource.data.status)
+                                && (bannedStatus(resource.data.get('status', null)) || bannedStatus(resource.data.get('status_id', null)))))
+                        && (!changed().hasAny(['status_id']) || request.resource.data.status_id == request.resource.data.status)));
+            }
+
+            function studentApproval() {
+                let ref = optionPath('studentProfileRequests', uid);
+                let before = get(ref).data;
+                let after = getAfter(ref).data;
+                return before.status == 'pending' && after.status == 'approved'
+                    && changed().hasOnly(before.changes.keys())
+                    && matchesStudentChanges(request.resource.data, before.changes);
+            }
+
+            function validProfileText(field, maxLength) {
+                let value = request.resource.data.get(field, null);
+                return !changed().hasAny([field]) || value == null || (value is string && value.size() <= maxLength);
+            }
+
+            allow get: if (signedIn() && uid == request.auth.uid) || isAdmin();
+            allow list: if isAdmin();
+            allow create: if signedIn() && uid == request.auth.uid
+                && request.resource.data.keys().hasOnly(['email', 'name', 'created_on', 'role_id', 'status', 'last_signed_in'])
+                && request.resource.data.email == request.auth.token.email
+                && optionCode('userRole', request.resource.data.role_id) == 'user'
+                && activeStatus(request.resource.data.status);
+            allow update: if adminUpdate()
+                || (portalAccess() && uid == request.auth.uid
+                    && changed().hasOnly(['name', 'phone', 'student_id', 'last_signed_in'])
+                    && validProfileText('name', 120) && validProfileText('phone', 32) && validProfileText('student_id', 40)
+                    && (!changed().hasAny(['last_signed_in']) || request.resource.data.last_signed_in is string))
+                || (canReviewStudents() && uid != request.auth.uid
+                    && changed().hasOnly(studentFields()) && studentApproval());
+        }
+
+        match /{catalog}/{id} {
+            allow read: if signedIn() && catalog in ['userRole', 'userStatus'];
+            allow read: if catalog in ['studentCategory', 'studentYearLevel', 'studentStrand'] && portalAccess();
+        }
+
+        match /studentProfileRequests/{uid} {
+            function validStudentOption(collection, value) {
+                return value == null || (value is string && value.size() > 0 && !value.matches('.*[/].*')
+                    && exists(optionPath(collection, value)));
+            }
+
+            function validStudentChanges(changes) {
+                return changes is map && changes.size() > 0 && changes.keys().hasOnly(studentFields())
+                    && validStudentOption('studentCategory', changes.get('student_category_id', null))
+                    && validStudentOption('studentYearLevel', changes.get('student_year_level_id', null))
+                    && validStudentOption('studentStrand', changes.get('student_strand_id', null));
+            }
+
+            function validSubmission() {
+                let entry = request.resource.data;
+                let profile = get(ownProfile()).data;
+                return entry.keys().hasOnly(['email', 'name', 'student_id', 'changes', 'status', 'submitted_on'])
+                    && entry.email == request.auth.token.email && entry.name == profile.get('name', null)
+                    && entry.student_id == profile.get('student_id', profile.get('student_number', null))
+                    && entry.status == 'pending' && entry.submitted_on == request.time
+                    && validStudentChanges(entry.changes);
+            }
+
+            function validReview() {
+                let entry = request.resource.data;
+                return resource.data.status == 'pending'
+                    && entry.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewed_by', 'reviewed_on'])
+                    && entry.reviewed_by == request.auth.uid && entry.reviewed_on == request.time
+                    && (entry.status == 'rejected' || (entry.status == 'approved' && validStudentChanges(entry.changes)
+                        && matchesStudentChanges(getAfter(optionPath('userProfile', uid)).data, entry.changes)));
+            }
+
+            allow get: if (portalAccess() && request.auth.uid == uid) || canReviewStudents();
+            allow list: if canReviewStudents() && resource.data.status == 'pending';
+            allow create: if portalAccess() && request.auth.uid == uid && validSubmission();
+            allow update: if (portalAccess() && request.auth.uid == uid && resource.data.status in ['approved', 'rejected'] && validSubmission())
+                || (canReviewStudents() && request.auth.uid != uid && validReview());
+        }
+
+        match /concerns/{id} {
+            allow read: if portalAccess() && (roleCode() in ['admin', 'manager'] || resource.data.user_id == request.auth.uid);
+            allow create: if portalAccess()
+                && request.resource.data.keys().hasOnly(['user_id', 'student_id', 'message', 'status', 'created_on'])
+                && request.resource.data.user_id == request.auth.uid
+                && request.resource.data.status == 'pending'
+                && request.resource.data.message is string && request.resource.data.message.size() > 0
+                && request.resource.data.created_on is string;
+        }
+
+        match /appeal/{id} {
+            function changed() {
+                return request.resource.data.diff(resource.data).affectedKeys();
+            }
+
+            function validOwner() {
+                let uid = request.resource.data.user_id;
+                return uid is string && uid.size() > 0 && !uid.matches('.*[/].*')
+                    && (resource.data.get('user_id', null) == uid
+                        || (resource.data.get('user_id', null) == null
+                            && get(optionPath('userProfile', uid)).data.email == resource.data.email));
+            }
+
+            function activeAfterReview() {
+                let profile = getAfter(optionPath('userProfile', request.resource.data.user_id)).data;
+                return activeStatus(profile.get('status', null))
+                    && !bannedStatus(profile.get('status_id', null));
+            }
+
+            allow read: if (signedIn() && resource.data.user_id == request.auth.uid) || isAdmin();
+            allow create: if signedIn() && exists(ownProfile()) && profileBanned()
+                && request.resource.data.keys().hasOnly(['user_id', 'created_on', 'email', 'message', 'status'])
+                && request.resource.data.user_id == request.auth.uid
+                && request.resource.data.email is string
+                && request.resource.data.email == request.auth.token.email
+                && request.resource.data.status == 'pending'
+                && request.resource.data.created_on is string
+                && request.resource.data.message is string
+                && request.resource.data.message.size() > 0 && request.resource.data.message.size() <= 2000;
+            allow update: if isAdmin() && validOwner() && changed().hasOnly(['user_id', 'reply', 'replied_on', 'status'])
+                && (!changed().hasAny(['reply', 'replied_on'])
+                    || (request.resource.data.reply is string && request.resource.data.reply.size() > 0
+                        && request.resource.data.reply.size() <= 2000 && request.resource.data.replied_on is string))
+                && (!changed().hasAny(['status']) || (request.resource.data.status == 'accepted' && activeAfterReview()));
+        }
+    }
+}

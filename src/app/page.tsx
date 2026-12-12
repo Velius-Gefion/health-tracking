@@ -6,9 +6,11 @@ import Image from "next/image";
 import Link from "next/link";
 import logo from "../component/assets/anhs-logo.png";
 import NavBar from "../component/NavBar";
-import { auth, db } from "@/src/config/firebase";
+import { useAuth } from "@/src/component/AuthProvider";
+import AppealForm from "@/src/component/AppealForm";
+import { db } from "@/src/config/firebase";
 import { newestConcernFirst, type Concern } from "@/src/features/concern";
-import { onAuthStateChanged, type User } from "firebase/auth";
+import type { User } from "firebase/auth";
 import { addDoc, collection, onSnapshot, query, where } from "firebase/firestore";
 import { type FormEvent, useEffect, useState } from "react";
 import LoadingScreen from "../component/LoadingScreen";
@@ -67,10 +69,10 @@ function StudentConcerns({ user }: { user: User }) {
     <div className="flex min-h-dvh flex-col bg-teal-50/60 font-sans text-slate-950">
       <NavBar />
       <main className="mx-auto w-full max-w-6xl px-5 py-10 sm:px-8 sm:py-14">
-        <header className="mb-8">
+        {/* <header className="mb-8">
           <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Health concerns</h1>
           <p className="mt-2 wrap-anywhere text-sm text-slate-600">Signed in as {user.displayName ?? user.email ?? "an ANHS user"}</p>
-        </header>
+        </header> */}
 
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <section aria-labelledby="new-concern" className="rounded-2xl border border-teal-900/10 bg-white p-5 shadow-sm sm:p-6">
@@ -110,25 +112,19 @@ function StudentConcerns({ user }: { user: User }) {
             )}
           </section>
         </div>
+        <Link href="/appeals" className="mt-6 inline-block text-sm font-medium text-teal-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4">Your appeals</Link>
       </main>
     </div>
   );
 }
 export default function Home() {
-  const [user, setUser] = useState<User | null>(null);
-  const [checking, setChecking] = useState(true);
-
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (u) => {
-      setUser(u);
-      setChecking(false);
-    });
-    return unsubscribe;
-  }, [])
+  const { user, bannedUser, loading: checking } = useAuth();
 
   if (checking) {
     return <LoadingScreen/>;
   }
+
+  if (bannedUser) return <AppealForm key={bannedUser.uid} email={bannedUser.email} userId={bannedUser.uid} />;
 
   if (user) {
     return <StudentConcerns key={user.uid} user={user} />;

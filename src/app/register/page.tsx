@@ -5,9 +5,10 @@ import InputForm from "@/src/component/InputForm";
 import Modal from "@/src/component/Modal";
 import NavBar from "@/src/component/NavBar";
 import { getDefaultUserRoleId } from "@/src/features/userRole";
+import { findActiveUserStatusId } from "@/src/features/userStatus";
 import { FirebaseError } from "firebase/app";
 import { createUserWithEmailAndPassword, type User } from "firebase/auth";
-import { collection, doc, getDocs, limit, query, runTransaction, where } from "firebase/firestore";
+import { doc, runTransaction } from "firebase/firestore";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
@@ -43,12 +44,12 @@ export default function Register () {
                 throw new Error("Registration session changed");
             }
 
-            const [roleId, activeStatuses] = await Promise.all([
+            const [roleId, statusId] = await Promise.all([
                 getDefaultUserRoleId(),
-                getDocs(query(collection(db, "userStatus"), where("code", "==", "active"), limit(2))),
+                findActiveUserStatusId(),
             ]);
             if (!roleId) throw new Error("Expected one userRole document with code 'user'");
-            if (activeStatuses.size !== 1) throw new Error("Expected one userStatus document with code 'active'");
+            if (!statusId) throw new Error("No Active status was found in the Firestore userStatus collection.");
 
             const profileRef = doc(db, "userProfile", user.uid);
             const profile = {
@@ -56,7 +57,7 @@ export default function Register () {
                 name: null,
                 created_on: user.metadata.creationTime ?? new Date().toISOString(),
                 role_id: roleId,
-                status_id: activeStatuses.docs[0].id,
+                status: statusId,
                 last_signed_in: user.metadata.lastSignInTime ?? null,
             } satisfies UserProfileDocument;
 

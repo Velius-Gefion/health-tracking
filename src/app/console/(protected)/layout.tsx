@@ -6,16 +6,14 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
 export default function ProtectedLayout({ children }: { children: React.ReactNode }) {
-    const { user, isAdmin, loading } = useAuth();
+    const { isAdmin } = useAuth();
     const router = useRouter();
 
     useEffect(() => {
-        if (loading) return;
-        if (!loading && !user) router.replace("/login");
-        else if (!isAdmin) router.replace("/");
-    }, [loading, user, isAdmin, router]);
+        if (!isAdmin) router.replace("/console");
+    }, [isAdmin, router]);
 
-    if (loading || !isAdmin) return <LoadingScreen/>;
+    if (!isAdmin) return <LoadingScreen />;
 
     return <>{children}</>;
 }
