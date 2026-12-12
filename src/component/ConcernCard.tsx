@@ -15,23 +15,21 @@ const concernDateFormat = new Intl.DateTimeFormat("en-PH", {
 
 export default function ConcernCard({ concern }: { concern: Concern }) {
     const date = concern.created_on ? Date.parse(concern.created_on) : NaN;
-    const legacyDate = [concern.concern_Date, concern.concern_Time].filter(Boolean).join(" · ");
-    const studentId = concern.student_id || concern.concern_StudentID;
 
     return (
         <article className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 text-slate-950 mt-2 mb-2">
             <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-sm text-slate-600">
                 {Number.isFinite(date) ? (
                     <time dateTime={new Date(date).toISOString()}>{concernDateFormat.format(date)}</time>
-                ) : <span>{legacyDate || "Date unavailable"}</span>}
+                ) : <span>Date unavailable</span>}
                 {concern.status && (
                     <span className={`rounded-full px-2.5 py-1 text-xs font-medium capitalize ${concernStatusStyles[concern.status] ?? "bg-slate-100 text-slate-700"}`}>
                         {concern.status}
                     </span>
                 )}
             </header>
-            <p className="wrap-anywhere whitespace-pre-wrap text-sm leading-relaxed">{concern.message ?? concern.concern_Text}</p>
-            {studentId && <p className="wrap-anywhere text-xs text-slate-600">Student number {studentId}</p>}
+            <p className="wrap-anywhere whitespace-pre-wrap text-sm leading-relaxed">{concern.message}</p>
+            {concern.student_id && <p className="wrap-anywhere text-xs text-slate-600">Student number {concern.student_id}</p>}
         </article>
     );
 }

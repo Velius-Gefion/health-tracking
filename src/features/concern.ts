@@ -7,10 +7,15 @@ export interface Concern {
     message: string;
     status: ConcernStatus | null;
     created_on: string | null;
+}
 
-    //Old
-    concern_Date?: string;
-    concern_StudentID?: string;
-    concern_Text?: string;
-    concern_Time?: string;
+function concernTimestamp(concern: Concern): number {
+    const createdOn = Date.parse(concern.created_on ?? "");
+    return Number.isFinite(createdOn) ? createdOn : -Infinity;
+}
+
+export function newestConcernFirst(a: Concern, b: Concern): number {
+    const aTimestamp = concernTimestamp(a);
+    const bTimestamp = concernTimestamp(b);
+    return aTimestamp === bTimestamp ? 0 : bTimestamp - aTimestamp;
 }

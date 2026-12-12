@@ -7,7 +7,7 @@ import Link from "next/link";
 import logo from "../component/assets/anhs-logo.png";
 import NavBar from "../component/NavBar";
 import { auth, db } from "@/src/config/firebase";
-import type { Concern } from "@/src/features/concern";
+import { newestConcernFirst, type Concern } from "@/src/features/concern";
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { addDoc, collection, onSnapshot, query, where } from "firebase/firestore";
 import { type FormEvent, useEffect, useState } from "react";
@@ -28,7 +28,7 @@ function StudentConcerns({ user }: { user: User }) {
     const studentConcerns = query(collection(db, "concerns"), where("user_id", "==", user.uid));
     return onSnapshot(studentConcerns, (snapshot) => {
       const entries = snapshot.docs.map((doc) => ({ ...doc.data(), id: doc.id }) as Concern);
-      entries.sort((a, b) => (Date.parse(b.created_on ?? "") || 0) - (Date.parse(a.created_on ?? "") || 0));
+      entries.sort(newestConcernFirst);
       setConcerns(entries);
     }, () => setHistoryError(true));
   }, [user.uid]);
